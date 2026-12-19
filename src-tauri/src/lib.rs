@@ -3,13 +3,18 @@ pub mod state;
 
 use state::AppState;
 use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app_state = AppState::from_env().expect("failed to initialize Velix AppState");
-
     tauri::Builder::default()
-        .manage(app_state)
+        .setup(|app| {
+            let res_dir = app.path().resource_dir().ok();
+            let app_state = AppState::from_env_with_resource_dir(res_dir)
+                .map_err(|e| format!("failed to initialize Velix AppState: {e}"))?;
+            app.manage(app_state);
+            Ok(())
+        })
         .register_uri_scheme_protocol("velix", |_ctx, request| {
             let uri = request.uri().to_string();
             let body = format!(r#"{{"deep_link":"{}"}}"#, uri.replace('"', "\\\""));
@@ -44,6 +49,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::open_deep_link,
+            commands::create_desktop_shortcut,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Velix");

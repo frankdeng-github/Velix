@@ -1,6 +1,8 @@
 import React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { toast } from 'sonner';
+import { createDesktopShortcut } from '../lib/tauriBridge';
 import type { ModelPack, ThemeMode, VelixSettings } from '../types/velix';
 
 interface SettingsModalProps {
@@ -92,6 +94,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   );
                 })}
               </div>
+            </section>
+
+            {/* Desktop Shortcut */}
+            <section>
+              <h3
+                className="font-display mb-2 text-xs font-semibold tracking-wider"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                DESKTOP INTEGRATION
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  createDesktopShortcut()
+                    .then((dest) => toast.success(`Created shortcut at ${dest}`))
+                    .catch(() => toast.error('Failed to create desktop shortcut'));
+                }}
+                className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium"
+                style={{
+                  border: '1px solid var(--border-grout)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Create Desktop Shortcut
+              </button>
             </section>
 
             {/* Obsidian Export Dir */}

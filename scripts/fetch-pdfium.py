@@ -25,16 +25,38 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEST_DIR = REPO_ROOT / "src-tauri" / "resources" / "pdfium"
 GITHUB_API_LATEST = "https://api.github.com/repos/bblanchon/pdfium-binaries/releases/latest"
 
+TARGET_ASSETS: dict[str, tuple[str, str]] = {
+    "linux-x64": ("pdfium-linux-x64.tgz", "libpdfium.so"),
+    "linux-arm64": ("pdfium-linux-arm64.tgz", "libpdfium.so"),
+    "mac-arm64": ("pdfium-mac-arm64.tgz", "libpdfium.dylib"),
+    "mac-x64": ("pdfium-mac-x64.tgz", "libpdfium.dylib"),
+    "win-x64": ("pdfium-win-x64.zip", "pdfium.dll"),
+    "win-arm64": ("pdfium-win-arm64.zip", "pdfium.dll"),
+}
 
-def detect_asset() -> tuple[str, str]:
+
+def detect_asset(target_override: str | None = None) -> tuple[str, str]:
+    if target_override:
+        key = target_override.strip().lower()
+        if key not in TARGET_ASSETS:
+            supported = ", ".join(sorted(TARGET_ASSETS))
+            raise RuntimeError(f"Unsupported --target '{target_override}'. Supported: {supported}")
+        return TARGET_ASSETS[key]
+
     system = platform.system().lower()
     machine = platform.machine().lower()
     if system == "linux" and machine in ("x86_64", "amd64"):
-        return "pdfium-linux-x64.tgz", "libpdfium.so"
+        return TARGET_ASSETS["linux-x64"]
+    if system == "linux" and machine in ("arm64", "aarch64"):
+        return TARGET_ASSETS["linux-arm64"]
     if system == "darwin" and machine in ("arm64", "aarch64"):
-        return "pdfium-mac-arm64.tgz", "libpdfium.dylib"
+        return TARGET_ASSETS["mac-arm64"]
+    if system == "darwin" and machine in ("x86_64", "amd64"):
+        return TARGET_ASSETS["mac-x64"]
     if system == "windows" and machine in ("x86_64", "amd64"):
-        return "pdfium-win-x64.zip", "pdfium.dll"
+        return TARGET_ASSETS["win-x64"]
+    if system == "windows" and machine in ("arm64", "aarch64"):
+        return TARGET_ASSETS["win-arm64"]
     raise RuntimeError(f"Unsupported platform: {system}/{machine}")
 
 
@@ -101,8 +123,15 @@ def extract_library(archive_path: Path, lib_name: str, dest_dir: Path) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch PDFium shared library for Velix.")
     parser.add_argument("--dest", type=Path, default=DEFAULT_DEST_DIR, help="Destination directory")
+    parser.add_argument("--target", type=str, default=None, help="Override target (linux-x64, linux-arm64, mac-arm64, mac-x64, win-x64, win-arm64)")
+    parser.add_argument("--dry-run-detect", action="store_true", help="Print detected asset and library name without downloading")
     parser.add_argument("--print-sha256", action="store_true", help="Print SHA256 of extracted library")
     args = parser.parse_args()
+
+    if args.dry_run_detect:
+        asset_name, lib_name = detect_asset(args.target)
+        print(f"{asset_name} -> {lib_name}")
+        return 0
 
     env_path = os.environ.get("VELIX_PDFIUM_PATH")
     if env_path:
@@ -120,7 +149,7 @@ def main() -> int:
             print(f"sha256: {digest}")
         return 0
 
-    asset_name, lib_name = detect_asset()
+    asset_name, lib_name = detect_asset(args.target)
     out_path = args.dest / lib_name
     url = fetch_latest_asset_url(asset_name)
     with tempfile.TemporaryDirectory(prefix="velix-pdfium-") as tmpdir:

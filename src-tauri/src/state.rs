@@ -63,6 +63,13 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(data_dir: PathBuf) -> Result<Self, String> {
+        Self::new_with_resource_dir(data_dir, None)
+    }
+
+    pub fn new_with_resource_dir(
+        data_dir: PathBuf,
+        resource_dir: Option<PathBuf>,
+    ) -> Result<Self, String> {
         std::fs::create_dir_all(&data_dir).map_err(|e| format!("create data dir: {e}"))?;
         let db_path = data_dir.join("index.sqlite");
         let tantivy_dir = data_dir.join("tantivy");
@@ -71,7 +78,8 @@ impl AppState {
         let search =
             TantivyBackend::open_in_dir(&tantivy_dir).map_err(|e| format!("open tantivy: {e}"))?;
         let settings = SettingsStore::open(Some(&data_dir));
-        let pdf = PdfEngineHandle::start(64).map_err(|e| format!("start pdfium: {e}"))?;
+        let pdf = PdfEngineHandle::start_with_resource_dir(64, resource_dir)
+            .map_err(|e| format!("start pdfium: {e}"))?;
 
         Ok(Self {
             data_dir,
@@ -84,8 +92,12 @@ impl AppState {
     }
 
     pub fn from_env() -> Result<Self, String> {
+        Self::from_env_with_resource_dir(None)
+    }
+
+    pub fn from_env_with_resource_dir(resource_dir: Option<PathBuf>) -> Result<Self, String> {
         let dir = resolve_data_dir().map_err(|e| format!("resolve data dir: {e}"))?;
-        Self::new(dir)
+        Self::new_with_resource_dir(dir, resource_dir)
     }
 
     fn crdt_dir(&self) -> PathBuf {
