@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { KnowledgeRadar } from '../src/components/KnowledgeRadar';
 import { VaultView } from '../src/components/VaultView';
+import { ReaderWorkbench } from '../src/components/ReaderWorkbench';
 import { SettingsModal } from '../src/components/SettingsModal';
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANNOTATIONS,
   SAMPLE_DOCS,
+  SAMPLE_EXTRACTION,
   SAMPLE_MODEL_PACKS,
+  SAMPLE_PIN,
   SAMPLE_WATCHED_FOLDERS,
   addWatchedFolder,
   buildObsidianPreview,
@@ -313,5 +316,66 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(texImage2D).toHaveBeenCalledTimes(1);
     expect(drawArrays).toHaveBeenCalledTimes(2);
     renderer.dispose();
+  });
+
+  it('opens ReaderWorkbench Open PDF dialog and triggers Pin Region', () => {
+    const onOpenPdfPath = vi.fn();
+    const onPinRegion = vi.fn();
+    render(
+      <ReaderWorkbench
+        doc={SAMPLE_DOCS[0]}
+        page={7}
+        totalDocs={1482}
+        annotations={SAMPLE_ANNOTATIONS}
+        pin={SAMPLE_PIN}
+        extraction={SAMPLE_EXTRACTION}
+        theme="light"
+        autoCrop={true}
+        onPageChange={vi.fn()}
+        onSwitchToVault={vi.fn()}
+        onOpenRadar={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onSaveToNotes={vi.fn()}
+        onUnpin={vi.fn()}
+        onTogglePin={vi.fn()}
+        onOpenPdfPath={onOpenPdfPath}
+        onPinRegion={onPinRegion}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Region' }));
+    expect(onPinRegion).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open PDF' }));
+    fireEvent.change(screen.getByPlaceholderText('/path/to/paper.pdf'), {
+      target: { value: '/papers/flash.pdf' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(onOpenPdfPath).toHaveBeenCalledWith('/papers/flash.pdf');
+  });
+
+  it('opens VaultView + Watch Folder dialog and submits read-only folder', () => {
+    const onAddWatchedFolder = vi.fn();
+    render(
+      <VaultView
+        docs={SAMPLE_DOCS}
+        watchedFolders={SAMPLE_WATCHED_FOLDERS}
+        annotations={SAMPLE_ANNOTATIONS}
+        selectedDocHash={SAMPLE_DOCS[0].doc_hash}
+        onSelectDoc={vi.fn()}
+        onOpenReader={vi.fn()}
+        onOpenRadar={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onAddWatchedFolder={onAddWatchedFolder}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Watch Folder' }));
+    fireEvent.change(screen.getByPlaceholderText('~/Papers or ~/Zotero/storage'), {
+      target: { value: '/data/zotero' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Folder' }));
+    expect(onAddWatchedFolder).toHaveBeenCalledWith('/data/zotero', true);
   });
 });

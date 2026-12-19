@@ -9,8 +9,14 @@ import type {
   WatchedFolder,
 } from '../types/velix';
 
-const isTauriEnv = (): boolean =>
+export const isTauriEnv = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+export function toArrayBuffer(raw: ArrayBuffer | Uint8Array | number[]): ArrayBuffer {
+  if (raw instanceof ArrayBuffer) return raw;
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
 
 async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -235,7 +241,20 @@ export async function listVaultDocs(): Promise<DocumentMeta[]> {
 
 export async function searchLibrary(query: string, notesOnly = false): Promise<SearchResponse> {
   if (isTauriEnv()) {
-    return invokeTauri<SearchResponse>('search_library', { query, notesOnly });
+    const raw = await invokeTauri<{
+      hits: RawRustSearchHit[];
+      total_hits?: number;
+      total_docs?: number;
+      elapsed_ms: number;
+    }>('search_library', { query, notesOnly });
+    const hits = raw.hits.map(normalizeSearchHit);
+    return {
+      query,
+      hits,
+      total_hits: raw.total_hits ?? hits.length,
+      total_docs: raw.total_docs ?? 0,
+      elapsed_ms: raw.elapsed_ms,
+    };
   }
   const q = query.trim().toLowerCase();
   const baseHits = SAMPLE_DOCS.flatMap((doc) => {
@@ -297,7 +316,8 @@ export async function downloadModelPack(packId: string): Promise<ModelPack> {
 
 export async function getSettings(): Promise<VelixSettings> {
   if (isTauriEnv()) {
-    return invokeTauri<VelixSettings>('get_settings');
+    const raw = await invokeTauri<RawRustSettings>('get_settings');
+    return normalizeSettingsFromRust(raw);
   }
   try {
     const raw = localStorage.getItem('velix.settings');
@@ -310,7 +330,9 @@ export async function getSettings(): Promise<VelixSettings> {
 
 export async function saveSettings(settings: VelixSettings): Promise<void> {
   if (isTauriEnv()) {
-    return invokeTauri<void>('save_settings', { settings });
+    return invokeTauri<void>('save_settings', {
+      settings: serializeSettingsForRust(settings),
+    });
   }
   try {
     localStorage.setItem('velix.settings', JSON.stringify(settings));

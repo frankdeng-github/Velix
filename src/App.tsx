@@ -12,10 +12,12 @@ import {
   SAMPLE_MODEL_PACKS,
   SAMPLE_PIN,
   SAMPLE_WATCHED_FOLDERS,
+  addWatchedFolder,
   downloadModelPack,
   getSettings,
   listModelPacks,
   listVaultDocs,
+  openPdf,
   saveSettings,
   searchLibrary,
 } from './lib/tauriBridge';
@@ -39,7 +41,7 @@ export const App: React.FC = () => {
   const [annotations, setAnnotations] = useState<AnnotationRecord[]>(SAMPLE_ANNOTATIONS);
   const [pin, setPin] = useState<PinRecord | null>(SAMPLE_PIN);
   const [extraction] = useState<ExtractionResult>(SAMPLE_EXTRACTION);
-  const [watchedFolders] = useState<WatchedFolder[]>(SAMPLE_WATCHED_FOLDERS);
+  const [watchedFolders, setWatchedFolders] = useState<WatchedFolder[]>(SAMPLE_WATCHED_FOLDERS);
   const [modelPacks, setModelPacks] = useState<ModelPack[]>(SAMPLE_MODEL_PACKS);
   const [settings, setSettings] = useState<VelixSettings>(DEFAULT_SETTINGS);
   const [radarOpen, setRadarOpen] = useState(false);
@@ -111,9 +113,52 @@ export const App: React.FC = () => {
     setView('reader');
   }, []);
 
-  const handleAddWatchedFolder = useCallback(() => {
-    toast.info('Use desktop file picker in Tauri to add a watched folder');
+  const handleAddWatchedFolder = useCallback(async (path?: string, readOnly = false) => {
+    if (!path) {
+      toast.info('Use desktop file picker in Tauri to add a watched folder');
+      return;
+    }
+    try {
+      const folder = await addWatchedFolder(path, readOnly);
+      setWatchedFolders((prev) => [...prev, folder]);
+      toast.success(`Watching ${folder.path}`);
+    } catch {
+      toast.error('Failed to add watched folder');
+    }
   }, []);
+
+  const handleOpenPdfPath = useCallback(async (path: string) => {
+    try {
+      const opened = await openPdf(path);
+      setDocs((prev) => (prev.some((d) => d.doc_hash === opened.doc_hash) ? prev : [opened, ...prev]));
+      setActiveDocHash(opened.doc_hash);
+      setPage(1);
+      setView('reader');
+      toast.success(`Opened ${opened.title}`);
+    } catch {
+      toast.error('Failed to open PDF');
+    }
+  }, []);
+
+  const handleToggleAutoCrop = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, auto_crop: !prev.auto_crop };
+      saveSettings(next).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const handlePinRegion = useCallback(() => {
+    setPin({
+      id: `pin-${Date.now()}`,
+      doc_hash: activeDoc.doc_hash,
+      page,
+      label: `p.${String(page).padStart(2, '0')} Region`,
+      rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
+      deep_link: extraction.deep_link,
+    });
+    toast.success(`Pinned region from p.${String(page).padStart(2, '0')}`);
+  }, [activeDoc.doc_hash, extraction.deep_link, page]);
 
   return (
     <>
@@ -134,6 +179,9 @@ export const App: React.FC = () => {
           onSaveToNotes={handleSaveToNotes}
           onUnpin={() => setPin(null)}
           onTogglePin={() => setPin((p) => (p ? null : SAMPLE_PIN))}
+          onToggleAutoCrop={handleToggleAutoCrop}
+          onOpenPdfPath={handleOpenPdfPath}
+          onPinRegion={handlePinRegion}
         />
       ) : (
         <VaultView
@@ -150,6 +198,7 @@ export const App: React.FC = () => {
           onOpenRadar={() => setRadarOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onAddWatchedFolder={handleAddWatchedFolder}
+          onOpenPdfPath={handleOpenPdfPath}
         />
       )}
 

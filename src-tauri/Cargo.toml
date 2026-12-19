@@ -26,8 +26,10 @@ velix-index = { path = "../crates/velix-index" }
 tempfile = "3"
 
 [profile.release]
+opt-level = "s"
 lto = "thin"
 strip = "symbols"
 codegen-units = 1
+panic = "abort"
 
 [workspace]
