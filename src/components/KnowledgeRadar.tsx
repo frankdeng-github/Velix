@@ -24,7 +24,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
   initialResponse,
 }) => {
   const { locale, t } = useI18n();
-  const [query, setQuery] = useState('flash attention SRAM 显存分块');
+  const [query, setQuery] = useState(initialResponse ? initialResponse.query : '');
   const [notesOnly, setNotesOnly] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [response, setResponse] = useState<SearchResponse>(
@@ -154,7 +154,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
               color: !notesOnly ? 'var(--accent-primary-fg)' : 'var(--text-secondary)',
             }}
           >
-            All
+            {t('radar.all')}
           </button>
           <button
             type="button"
@@ -165,7 +165,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
               color: notesOnly ? 'var(--accent-primary-fg)' : 'var(--text-secondary)',
             }}
           >
-            Notes only
+            {t('radar.notesOnly')}
           </button>
           <span className="font-mono px-1">author:</span>
           <span className="font-mono px-1">year:</span>
@@ -180,7 +180,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
           >
             {response.hits.length === 0 ? (
               <li className="px-4 py-10 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-                No matches found.
+                {t('radar.empty')}
               </li>
             ) : (
               response.hits.map((hit, idx) => {

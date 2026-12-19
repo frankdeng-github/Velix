@@ -245,12 +245,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  <th className="px-4 py-2">TITLE &amp; AUTHORS</th>
-                  <th className="px-3 py-2 text-right">YEAR</th>
-                  <th className="px-3 py-2 text-right">PAGES</th>
-                  <th className="px-3 py-2 text-right">NOTES</th>
-                  <th className="px-3 py-2">HASH</th>
-                  <th className="px-3 py-2">ROUTE / INDEX</th>
+                  <th className="px-4 py-2">{t('vault.colTitle')}</th>
+                  <th className="px-3 py-2 text-right">{t('vault.colYear')}</th>
+                  <th className="px-3 py-2 text-right">{t('vault.colPages')}</th>
+                  <th className="px-3 py-2 text-right">{t('vault.colNotes')}</th>
+                  <th className="px-3 py-2">{t('vault.colHash')}</th>
+                  <th className="px-3 py-2">{t('vault.colRoute')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -346,7 +346,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       color: 'var(--accent-primary-fg)',
                     }}
                   >
-                    Open in Reader
+                    {t('vault.openInReader')}
                   </button>
                 </div>
 
@@ -387,7 +387,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       className="cursor-pointer font-mono text-[10px] underline"
                       style={{ color: 'var(--accent-primary)' }}
                     >
-                      Copy .md
+                      {t('vault.copyMd')}
                     </button>
                   </div>
                   <pre
@@ -416,27 +416,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
         }}
       >
         <span>
-          Native XY-Cut++ active · Optional PaddleOCR-VL-1.8 (0.9B · Apache-2.0) not installed —{' '}
-          <button
-            type="button"
-            data-testid="lang-toggle"
-            onClick={() => onChangeLocale?.(nextLanguage(locale))}
-            className="velix-btn cursor-pointer px-1.5 py-1 font-mono text-[10px] font-semibold"
-            style={{
-              border: '1px solid var(--border-grout)',
-              color: 'var(--text-primary)',
-            }}
-            aria-label="Toggle language"
-          >
-            {LANGUAGE_BADGE[locale]}
-          </button>
+          XY-Cut++ · PaddleOCR-VL-1.8 (0.9B · Apache-2.0) —{' '}
           <button
             type="button"
             onClick={onOpenSettings}
             className="cursor-pointer underline"
             style={{ color: 'var(--text-primary)' }}
           >
-            Download or BYOK
+            {locale === 'zh-CN' ? '下载或配置 BYOK' : locale === 'zh-en' ? '下载 / Download or BYOK' : 'Download or BYOK'}
           </button>
         </span>
         <span>Loro CRDT · BLAKE3 read-only</span>

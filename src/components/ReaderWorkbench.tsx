@@ -918,7 +918,11 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
                         borderRight: '1px solid var(--border-grout)',
                       }}
                     >
-                      {tab === 'latex' ? 'LaTeX' : tab === 'gfm' ? 'GFM' : 'Quote'}
+                      {tab === 'latex'
+                        ? t('reader.tabFormula')
+                        : tab === 'gfm'
+                          ? t('reader.tabTable')
+                          : t('reader.tabQuote')}
                     </Tabs.Trigger>
                   ))}
                 </Tabs.List>
