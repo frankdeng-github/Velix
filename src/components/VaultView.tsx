@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { toast } from 'sonner';
-import { FolderPlus, Search, Settings } from 'lucide-react';
+import { FolderPlus, Search, Settings, X } from 'lucide-react';
 import type { AnnotationRecord, DocumentMeta, WatchedFolder } from '../types/velix';
 import { buildObsidianPreview } from '../lib/tauriBridge';
 
@@ -13,7 +14,8 @@ interface VaultViewProps {
   onOpenReader: (doc: DocumentMeta) => void;
   onOpenRadar: () => void;
   onOpenSettings: () => void;
-  onAddWatchedFolder: () => void;
+  onAddWatchedFolder: (path?: string, readOnly?: boolean) => void;
+  onOpenPdfPath?: (path: string) => void;
 }
 
 export const VaultView: React.FC<VaultViewProps> = ({
@@ -26,8 +28,14 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onOpenRadar,
   onOpenSettings,
   onAddWatchedFolder,
+  onOpenPdfPath,
 }) => {
   const [filterPath, setFilterPath] = useState<string | null>(null);
+  const [watchOpen, setWatchOpen] = useState(false);
+  const [folderPath, setFolderPath] = useState('');
+  const [folderReadOnly, setFolderReadOnly] = useState(false);
+  const [openPdfOpen, setOpenPdfOpen] = useState(false);
+  const [pdfPath, setPdfPath] = useState('');
 
   const visibleDocs = filterPath
     ? docs.filter((d) => d.file_path.startsWith(filterPath))
@@ -151,18 +159,31 @@ export const VaultView: React.FC<VaultViewProps> = ({
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={onAddWatchedFolder}
-          className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-medium"
-          style={{
-            border: '1px solid var(--border-grout)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          <FolderPlus className="h-3 w-3" aria-hidden="true" />
-          + Watch Folder
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOpenPdfOpen(true)}
+            className="velix-btn cursor-pointer px-2 py-1 text-[11px] font-medium"
+            style={{
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            Open PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => setWatchOpen(true)}
+            className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-medium"
+            style={{
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <FolderPlus className="h-3 w-3" aria-hidden="true" />
+            + Watch Folder
+          </button>
+        </div>
       </div>
 
       {/* Main 68% Specimen Ledger / 32% Inspector Split */}
@@ -180,7 +201,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
           </p>
           <button
             type="button"
-            onClick={onAddWatchedFolder}
+            onClick={() => setWatchOpen(true)}
             className="velix-btn cursor-pointer px-4 py-2 text-xs font-medium"
             style={{
               backgroundColor: 'var(--accent-primary)',
@@ -392,6 +413,138 @@ export const VaultView: React.FC<VaultViewProps> = ({
         </span>
         <span>Loro CRDT · BLAKE3 read-only</span>
       </footer>
+      {/* + Watch Folder Dialog */}
+      <Dialog.Root open={watchOpen} onOpenChange={setWatchOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay
+            className="velix-dialog-overlay fixed inset-0 z-40"
+            style={{ backgroundColor: 'var(--overlay-backdrop)' }}
+          />
+          <Dialog.Content
+            className="velix-dialog-content fixed left-1/2 top-1/2 z-50 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 p-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <Dialog.Title className="font-display text-sm font-bold tracking-wide">
+                WATCH FOLDER
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!folderPath.trim()) return;
+                onAddWatchedFolder(folderPath.trim(), folderReadOnly);
+                setWatchOpen(false);
+                setFolderPath('');
+                setFolderReadOnly(false);
+              }}
+              className="flex flex-col gap-3 text-xs"
+            >
+              <input
+                type="text"
+                value={folderPath}
+                onChange={(e) => setFolderPath(e.target.value)}
+                placeholder="~/Papers or ~/Zotero/storage"
+                className="w-full px-3 py-2 font-mono text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-grout)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={folderReadOnly}
+                  onChange={(e) => setFolderReadOnly(e.target.checked)}
+                />
+                <span>Read-only (e.g. Zotero/storage)</span>
+              </label>
+              <button
+                type="submit"
+                className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-fg)',
+                }}
+              >
+                Add Folder
+              </button>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* Open PDF Dialog */}
+      <Dialog.Root open={openPdfOpen} onOpenChange={setOpenPdfOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay
+            className="velix-dialog-overlay fixed inset-0 z-40"
+            style={{ backgroundColor: 'var(--overlay-backdrop)' }}
+          />
+          <Dialog.Content
+            className="velix-dialog-content fixed left-1/2 top-1/2 z-50 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 p-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <Dialog.Title className="font-display text-sm font-bold tracking-wide">
+                OPEN PDF
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!pdfPath.trim()) return;
+                onOpenPdfPath?.(pdfPath.trim());
+                setOpenPdfOpen(false);
+                setPdfPath('');
+              }}
+              className="flex flex-col gap-3"
+            >
+              <input
+                type="text"
+                value={pdfPath}
+                onChange={(e) => setPdfPath(e.target.value)}
+                placeholder="/path/to/paper.pdf"
+                className="w-full px-3 py-2 font-mono text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-grout)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-fg)',
+                }}
+              >
+                Open
+              </button>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 };

@@ -38,6 +38,9 @@ interface ReaderWorkbenchProps {
   onSaveToNotes: (extraction: ExtractionResult) => void;
   onUnpin: () => void;
   onTogglePin: () => void;
+  onToggleAutoCrop?: () => void;
+  onOpenPdfPath?: (path: string) => void;
+  onPinRegion?: () => void;
 }
 
 const OUTLINE_ITEMS = [
@@ -66,11 +69,16 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
   onSaveToNotes,
   onUnpin,
   onTogglePin,
+  onToggleAutoCrop,
+  onOpenPdfPath,
+  onPinRegion,
 }) => {
   const [zoom, setZoom] = useState(135);
   const [boxSelectActive, setBoxSelectActive] = useState(true);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [openPdfDialogOpen, setOpenPdfDialogOpen] = useState(false);
+  const [pdfPathInput, setPdfPathInput] = useState('');
   const [extractTab, setExtractTab] = useState<'latex' | 'gfm' | 'quote'>('latex');
 
   const docAnnotations = annotations.filter((a) => a.doc_hash === doc.doc_hash);
@@ -145,6 +153,15 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setOpenPdfDialogOpen(true)}
+            className="velix-btn cursor-pointer px-1 py-0.5 text-xs"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Open PDF
+          </button>
+          <span style={{ color: 'var(--border-grout)' }}>|</span>
+          <button
+            type="button"
             onClick={onOpenSettings}
             className="velix-btn ml-1 cursor-pointer p-1"
             aria-label="Open Settings"
@@ -195,7 +212,14 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             {zoom}%
           </button>
           <span>·</span>
-          <span>{autoCrop ? 'Auto-crop' : 'Full Bleed'}</span>
+          <button
+            type="button"
+            onClick={() => onToggleAutoCrop?.()}
+            className="velix-btn cursor-pointer px-1"
+            style={{ color: autoCrop ? 'var(--accent-primary)' : 'var(--text-secondary)' }}
+          >
+            {autoCrop ? 'Auto-crop' : 'Full Bleed'}
+          </button>
           <span>·</span>
           <span>2-Col</span>
           <span>·</span>
@@ -242,7 +266,10 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
       </header>
 
       {/* Primary ~92% Architectural Reading Stage */}
-      <main className="flex flex-1 items-center justify-center px-4 pb-44 pt-28 md:pb-24 md:pt-16">
+      <main
+        className="flex flex-1 items-center justify-center px-4 pb-44 pt-28 md:pb-24 md:pt-16"
+        data-testid="page-stage"
+      >
         <article
           className="relative w-full max-w-[760px] px-7 py-8 md:px-11 md:py-10"
           style={{
@@ -525,6 +552,18 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                onClick={() => (onPinRegion ? onPinRegion() : onTogglePin())}
+                className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1"
+                style={{
+                  border: '1px solid var(--border-grout)',
+                  color: 'var(--accent-pin)',
+                }}
+              >
+                <Pin className="h-3 w-3" aria-hidden="true" />
+                Pin Region
+              </button>
+              <button
+                type="button"
                 onClick={() => onSaveToNotes(extraction)}
                 className="velix-btn cursor-pointer px-2 py-1"
                 style={{
@@ -671,6 +710,67 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
                 </div>
               ))}
             </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      {/* Open PDF Dialog */}
+      <Dialog.Root open={openPdfDialogOpen} onOpenChange={setOpenPdfDialogOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay
+            className="velix-dialog-overlay fixed inset-0 z-40"
+            style={{ backgroundColor: 'var(--overlay-backdrop)' }}
+          />
+          <Dialog.Content
+            className="velix-dialog-content fixed left-1/2 top-1/2 z-50 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 p-4"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <Dialog.Title className="font-display text-sm font-bold tracking-wide">
+                OPEN PDF
+              </Dialog.Title>
+              <Dialog.Close asChild>
+                <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!pdfPathInput.trim()) return;
+                onOpenPdfPath?.(pdfPathInput.trim());
+                setOpenPdfDialogOpen(false);
+                setPdfPathInput('');
+              }}
+              className="flex flex-col gap-3"
+            >
+              <input
+                type="text"
+                value={pdfPathInput}
+                onChange={(e) => setPdfPathInput(e.target.value)}
+                placeholder="/path/to/paper.pdf"
+                className="w-full px-3 py-2 font-mono text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-grout)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-fg)',
+                }}
+              >
+                Open
+              </button>
+            </form>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
