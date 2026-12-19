@@ -35,6 +35,9 @@ pub struct DocumentSummaryDto {
     pub year: Option<u16>,
     pub page_count: u32,
     pub notes_count: u32,
+    pub highlights_count: u32,
+    pub formulas_count: u32,
+    pub pins_count: u32,
     pub bad_cmap_pages: u32,
     pub doi: Option<String>,
     pub citekey: Option<String>,
@@ -45,6 +48,7 @@ pub struct DocumentSummaryDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WatchedFolderDto {
     pub path: String,
+    pub doc_count: u32,
     pub read_only: bool,
 }
 
@@ -206,6 +210,9 @@ impl AppState {
             year: None,
             page_count: info.page_count,
             notes_count: 0,
+            highlights_count: 0,
+            formulas_count: 0,
+            pins_count: 0,
             bad_cmap_pages,
             doi: None,
             citekey: None,
@@ -214,19 +221,43 @@ impl AppState {
         })
     }
 
+    pub fn get_doc_info(&self, doc_hash: &str) -> Result<velix_pdf::DocumentInfo, String> {
+        let path = self.ensure_pdf_open(doc_hash)?;
+        self.pdf
+            .open_document(doc_hash, &path)
+            .map_err(|e| format!("get_doc_info: {e}"))
+    }
+
     pub fn render_tile_bytes(
         &self,
         doc_hash: &str,
         page_index: u32,
         width: u32,
         height: u32,
+        auto_crop: Option<bool>,
     ) -> Result<Vec<u8>, String> {
         let _ = self.ensure_pdf_open(doc_hash)?;
         let w = width.clamp(1, 2048);
         let h = height.clamp(1, 2048);
+        let crop_rect = if auto_crop.unwrap_or(false) {
+            let probe = self
+                .pdf
+                .render_tile(doc_hash, page_index, 128, 128, None, RequestPriority::ViewportPreview)
+                .ok();
+            probe.map(|p| velix_pdf::compute_auto_crop_box(&p.rgba, p.width, p.height))
+        } else {
+            None
+        };
         let tile = self
             .pdf
-            .render_tile(doc_hash, page_index, w, h, None, RequestPriority::ViewportTile)
+            .render_tile(
+                doc_hash,
+                page_index,
+                w,
+                h,
+                crop_rect,
+                RequestPriority::ViewportTile,
+            )
             .map_err(|e| format!("render tile: {e}"))?;
         let elapsed_us = (tile.elapsed_ms * 1000.0).min(u32::MAX as f64) as u32;
         Ok(encode_tile_frame(tile.width, tile.height, elapsed_us, &tile.rgba))
@@ -407,6 +438,9 @@ impl AppState {
                 year: None,
                 page_count: d.page_count,
                 notes_count: notes,
+                highlights_count: notes,
+                formulas_count: 0,
+                pins_count: 0,
                 bad_cmap_pages: bad,
                 doi: None,
                 citekey: None,
@@ -420,9 +454,20 @@ impl AppState {
     pub fn list_watched_folders(&self) -> Result<Vec<WatchedFolderDto>, String> {
         let db = self.db.lock().map_err(|e| e.to_string())?;
         let rows = db.list_watched_folders().map_err(|e| e.to_string())?;
+        let docs = db.list_documents().unwrap_or_default();
         Ok(rows
             .into_iter()
-            .map(|(path, read_only)| WatchedFolderDto { path, read_only })
+            .map(|(path, read_only)| {
+                let doc_count = docs
+                    .iter()
+                    .filter(|d| d.file_path.starts_with(&path))
+                    .count() as u32;
+                WatchedFolderDto {
+                    path,
+                    doc_count,
+                    read_only,
+                }
+            })
             .collect())
     }
 
@@ -431,11 +476,30 @@ impl AppState {
         path: &str,
         read_only: bool,
     ) -> Result<WatchedFolderDto, String> {
-        let db = self.db.lock().map_err(|e| e.to_string())?;
-        db.add_watched_folder(path, read_only, now_ms())
-            .map_err(|e| e.to_string())?;
+        {
+            let db = self.db.lock().map_err(|e| e.to_string())?;
+            db.add_watched_folder(path, read_only, now_ms())
+                .map_err(|e| e.to_string())?;
+        }
+        let mut doc_count = 0u32;
+        let dir = Path::new(path);
+        if dir.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+                        && self.open_pdf(&p).is_ok()
+                    {
+                        doc_count += 1;
+                    }
+                }
+            }
+        }
         Ok(WatchedFolderDto {
             path: path.to_string(),
+            doc_count,
             read_only,
         })
     }

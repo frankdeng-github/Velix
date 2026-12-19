@@ -11,7 +11,10 @@ import {
   SAMPLE_WATCHED_FOLDERS,
   addWatchedFolder,
   buildObsidianPreview,
+  normalizeSearchHit,
+  normalizeSettingsFromRust,
   openPdf,
+  serializeSettingsForRust,
 } from '../src/lib/tauriBridge';
 import { TileRenderer, decodeTileResponse } from '../src/lib/webglTileRenderer';
 import { PrefetchScheduler } from '../src/lib/prefetchScheduler';
@@ -210,5 +213,105 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     const folder = await addWatchedFolder('/example/zotero', true);
     expect(folder.read_only).toBe(true);
     expect(folder.path).toBe('/example/zotero');
+  });
+
+  it('normalizes Rust search hits and settings DTOs cleanly', () => {
+    const hit = normalizeSearchHit({
+      doc_hash: '7d4c19a8f2e10b66c3d4e5f6a7b8c9d0',
+      title: 'FlashAttention-2',
+      authors: 'Tri Dao, Second Author',
+      year: 2023,
+      page_index: 6,
+      kind: 'note',
+      snippet: 'Deferred rescaling',
+      score: 0.95,
+    });
+    expect(hit.authors).toEqual(['Tri Dao', 'Second Author']);
+    expect(hit.page).toBe(7);
+    expect(hit.deep_link).toBe('velix://open?doc=b3:7d4c19&page=7');
+
+    const settings = normalizeSettingsFromRust({
+      theme: 'paper',
+      auto_crop_default: true,
+      byok_endpoint: 'https://example.com/v1',
+      byok_model: 'gpt-4o-mini',
+      byok_api_key: null,
+      obsidian_export_folder: '~/Obsidian/Papers',
+    });
+    expect(settings.theme).toBe('light');
+    expect(settings.auto_crop).toBe(true);
+    const back = serializeSettingsForRust(settings);
+    expect(back.theme).toBe('paper');
+    expect(back.auto_crop_default).toBe(true);
+  });
+
+  it('draws fullscreen quad with drawArrays on WebGL2 cache miss and cache hit', () => {
+    const drawArrays = vi.fn();
+    const texImage2D = vi.fn();
+    const viewport = vi.fn();
+    const fakeGl = {
+      VERTEX_SHADER: 1,
+      FRAGMENT_SHADER: 2,
+      COMPILE_STATUS: 3,
+      LINK_STATUS: 4,
+      ARRAY_BUFFER: 5,
+      STATIC_DRAW: 6,
+      FLOAT: 7,
+      TEXTURE_2D: 8,
+      TEXTURE_MIN_FILTER: 9,
+      TEXTURE_MAG_FILTER: 10,
+      TEXTURE_WRAP_S: 11,
+      TEXTURE_WRAP_T: 12,
+      LINEAR: 13,
+      CLAMP_TO_EDGE: 14,
+      RGBA: 15,
+      UNSIGNED_BYTE: 16,
+      TRIANGLES: 17,
+      createShader: () => ({}),
+      shaderSource: vi.fn(),
+      compileShader: vi.fn(),
+      getShaderParameter: () => true,
+      deleteShader: vi.fn(),
+      createProgram: () => ({}),
+      attachShader: vi.fn(),
+      linkProgram: vi.fn(),
+      getProgramParameter: () => true,
+      deleteProgram: vi.fn(),
+      createBuffer: () => ({}),
+      bindBuffer: vi.fn(),
+      bufferData: vi.fn(),
+      getAttribLocation: () => 0,
+      enableVertexAttribArray: vi.fn(),
+      vertexAttribPointer: vi.fn(),
+      createTexture: () => ({}),
+      bindTexture: vi.fn(),
+      texParameteri: vi.fn(),
+      texImage2D,
+      viewport,
+      useProgram: vi.fn(),
+      drawArrays,
+      deleteTexture: vi.fn(),
+      deleteBuffer: vi.fn(),
+    };
+
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getContext').mockImplementation((id: string) =>
+      id === 'webgl2' ? (fakeGl as unknown as WebGL2RenderingContext) : null
+    );
+
+    const renderer = new TileRenderer(canvas);
+    expect(renderer.getBackend()).toBe('webgl2');
+
+    const frame = { width: 4, height: 4, elapsed_us: 100, rgba: new Uint8Array(64) };
+    renderer.uploadAndDrawTile('p1', frame);
+    expect(texImage2D).toHaveBeenCalledTimes(1);
+    expect(viewport).toHaveBeenCalledWith(0, 0, 4, 4);
+    expect(drawArrays).toHaveBeenCalledWith(17, 0, 6);
+
+    // Cache hit should still draw quad without re-uploading texture
+    renderer.uploadAndDrawTile('p1', frame);
+    expect(texImage2D).toHaveBeenCalledTimes(1);
+    expect(drawArrays).toHaveBeenCalledTimes(2);
+    renderer.dispose();
   });
 });

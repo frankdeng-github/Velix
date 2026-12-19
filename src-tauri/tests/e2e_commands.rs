@@ -61,7 +61,7 @@ fn e2e_open_render_extract_annotate_search_export() {
     // 2. render_tile_bytes (zero base64, 12-byte header + RGBA8 pixels, < 150ms)
     let t0 = Instant::now();
     let frame = state
-        .render_tile_bytes(&summary.doc_hash, 0, 512, 512)
+        .render_tile_bytes(&summary.doc_hash, 0, 512, 512, Some(false))
         .expect("render_tile_bytes");
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     assert!(elapsed_ms < 150.0, "tile render took {elapsed_ms:.2}ms");
