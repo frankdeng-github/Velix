@@ -5285,6 +5285,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "ureq",
  "velix-annotations",
  "velix-core",
  "velix-index",

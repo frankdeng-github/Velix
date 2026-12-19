@@ -4,13 +4,17 @@ import { X } from 'lucide-react';
 import { toast } from 'sonner';
 import { createDesktopShortcut } from '../lib/tauriBridge';
 import { formatModelPackRole, formatThemeLabel, useI18n } from '../lib/i18n';
-import type { LanguageMode, ModelPack, ThemeMode, VelixSettings } from '../types/velix';
+import type { LanguageMode, ModelPack, ThemeMode, UpdateCheckResult, VelixSettings } from '../types/velix';
 
 interface SettingsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   settings: VelixSettings;
   modelPacks: ModelPack[];
+  appVersion?: string;
+  checkingUpdate?: boolean;
+  updateInfo?: UpdateCheckResult | null;
+  onCheckUpdates?: () => void;
   onUpdateSettings: (next: VelixSettings) => void;
   onDownloadPack: (packId: string) => void;
 }
@@ -20,6 +24,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenChange,
   settings,
   modelPacks,
+  appVersion = '0.1.0',
+  checkingUpdate = false,
+  onCheckUpdates,
   onUpdateSettings,
   onDownloadPack,
 }) => {
@@ -135,6 +142,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   );
                 })}
               </div>
+            </section>
+
+            {/* Software Updates */}
+            <section className="space-y-2">
+              <h3
+                className="font-display m-0 text-xs font-semibold tracking-wider"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {t('update.sectionTitle')}
+              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {t('update.currentVersion')}: v{appVersion}
+                </span>
+                <button
+                  type="button"
+                  data-testid="check-updates-btn"
+                  disabled={checkingUpdate}
+                  onClick={() => onCheckUpdates?.()}
+                  className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium disabled:opacity-60"
+                  style={{
+                    border: '1px solid var(--border-grout)',
+                    backgroundColor: 'var(--bg-canvas)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {checkingUpdate ? t('update.checking') : t('update.checkNow')}
+                </button>
+              </div>
+              <label className="flex items-center gap-2 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={settings.auto_check_updates ?? true}
+                  onChange={(e) =>
+                    onUpdateSettings({ ...settings, auto_check_updates: e.target.checked })
+                  }
+                />
+                <span>{t('update.autoCheck')}</span>
+              </label>
+              <input
+                type="text"
+                value={settings.update_endpoint ?? ''}
+                onChange={(e) =>
+                  onUpdateSettings({ ...settings, update_endpoint: e.target.value })
+                }
+                placeholder={t('update.endpointLabel')}
+                className="w-full px-3 py-2 font-mono text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-grout)',
+                  color: 'var(--text-primary)',
+                }}
+              />
             </section>
 
             {/* Desktop Shortcut */}

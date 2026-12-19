@@ -7,6 +7,14 @@ fn default_language() -> String {
     "zh-CN".to_string()
 }
 
+fn default_auto_check_updates() -> bool {
+    true
+}
+
+fn default_update_endpoint() -> String {
+    "http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest".to_string()
+}
+
 /// Local JSON settings persisted at `<data_dir>/settings.json`.
 ///
 /// NOTE: Never log or commit `byok_api_key`.
@@ -20,6 +28,12 @@ pub struct AppSettings {
     pub byok_model: Option<String>,
     pub byok_api_key: Option<String>,
     pub obsidian_export_folder: Option<String>,
+    #[serde(default = "default_auto_check_updates")]
+    pub auto_check_updates: bool,
+    #[serde(default = "default_update_endpoint")]
+    pub update_endpoint: String,
+    #[serde(default)]
+    pub skipped_version: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -32,6 +46,9 @@ impl Default for AppSettings {
             byok_model: None,
             byok_api_key: None,
             obsidian_export_folder: None,
+            auto_check_updates: default_auto_check_updates(),
+            update_endpoint: default_update_endpoint(),
+            skipped_version: None,
         }
     }
 }
@@ -92,6 +109,29 @@ mod tests {
         assert_eq!(parsed.theme, "dusk");
         assert!(!parsed.auto_crop_default);
         assert_eq!(parsed.language, "zh-CN");
+        assert!(parsed.auto_check_updates);
+        assert_eq!(
+            parsed.update_endpoint,
+            "http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest"
+        );
+        assert_eq!(parsed.skipped_version, None);
+    }
+
+    #[test]
+    fn save_and_load_roundtrips_update_settings() {
+        let dir = tempdir().unwrap();
+        let store = SettingsStore::open(Some(dir.path()));
+        let settings = AppSettings {
+            auto_check_updates: false,
+            update_endpoint: "file:///example/latest.json".to_string(),
+            skipped_version: Some("0.2.0".to_string()),
+            ..AppSettings::default()
+        };
+        store.save(&settings).unwrap();
+        let loaded = store.load().unwrap();
+        assert!(!loaded.auto_check_updates);
+        assert_eq!(loaded.update_endpoint, "file:///example/latest.json");
+        assert_eq!(loaded.skipped_version.as_deref(), Some("0.2.0"));
     }
 
     #[test]

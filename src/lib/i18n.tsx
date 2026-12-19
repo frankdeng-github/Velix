@@ -72,7 +72,25 @@ export type MessageKey =
   | 'settings.byokTitle'
   | 'settings.modelPacksTitle'
   | 'settings.download'
-  | 'settings.installed';
+  | 'settings.installed'
+  | 'update.title'
+  | 'update.sectionTitle'
+  | 'update.currentVersion'
+  | 'update.autoCheck'
+  | 'update.endpointLabel'
+  | 'update.checkNow'
+  | 'update.checking'
+  | 'update.upToDate'
+  | 'update.available'
+  | 'update.installNow'
+  | 'update.installing'
+  | 'update.remindLater'
+  | 'update.skipVersion'
+  | 'update.noNotes'
+  | 'update.checkFailed'
+  | 'update.launched'
+  | 'update.manualHint'
+  | 'update.copyCmd';
 
 export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
   'zh-CN': {
@@ -132,6 +150,24 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.modelPacksTitle': '可选模型包（APACHE-2.0 / MIT）',
     'settings.download': '下载',
     'settings.installed': '已安装',
+    'update.title': '发现新版本',
+    'update.sectionTitle': '软件更新',
+    'update.currentVersion': '当前版本',
+    'update.autoCheck': '启动时自动检查更新',
+    'update.endpointLabel': '更新源地址',
+    'update.checkNow': '检查更新',
+    'update.checking': '正在检查…',
+    'update.upToDate': '已是最新版本',
+    'update.available': '发现新版本',
+    'update.installNow': '立即更新',
+    'update.installing': '正在下载并启动安装…',
+    'update.remindLater': '稍后提醒',
+    'update.skipVersion': '跳过此版本',
+    'update.noNotes': '此版本未提供更新说明。',
+    'update.checkFailed': '检查更新失败',
+    'update.launched': '已启动安装程序',
+    'update.manualHint': '也可在终端执行以下命令安装：',
+    'update.copyCmd': '复制命令',
   },
   'zh-en': {
     'nav.reader': '阅读 Reader',
@@ -190,6 +226,24 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.modelPacksTitle': '可选模型包 / OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
     'settings.download': '下载 Download',
     'settings.installed': '已安装 Installed',
+    'update.title': '发现新版本 / UPDATE AVAILABLE',
+    'update.sectionTitle': '软件更新 / SOFTWARE UPDATES',
+    'update.currentVersion': '当前版本 / Current',
+    'update.autoCheck': '启动时自动检查 / Auto-check on startup',
+    'update.endpointLabel': '更新源 / Endpoint',
+    'update.checkNow': '检查更新 / Check Now',
+    'update.checking': '检查中 / Checking…',
+    'update.upToDate': '已是最新 / Up to date',
+    'update.available': '有更新 / Update available',
+    'update.installNow': '立即更新 / Install Now',
+    'update.installing': '安装中 / Installing…',
+    'update.remindLater': '稍后提醒 / Later',
+    'update.skipVersion': '跳过此版本 / Skip',
+    'update.noNotes': '暂无说明 / No release notes.',
+    'update.checkFailed': '检查失败 / Update check failed',
+    'update.launched': '已启动安装 / Installer launched',
+    'update.manualHint': '手动安装命令 / Manual command:',
+    'update.copyCmd': '复制 Copy',
   },
   en: {
     'nav.reader': 'Reader',
@@ -249,6 +303,24 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.modelPacksTitle': 'OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
     'settings.download': 'Download',
     'settings.installed': 'Installed',
+    'update.title': 'UPDATE AVAILABLE',
+    'update.sectionTitle': 'SOFTWARE UPDATES',
+    'update.currentVersion': 'Current version',
+    'update.autoCheck': 'Auto-check on startup',
+    'update.endpointLabel': 'Update endpoint',
+    'update.checkNow': 'Check for Updates',
+    'update.checking': 'Checking…',
+    'update.upToDate': 'Up to date',
+    'update.available': 'Update available',
+    'update.installNow': 'Install Now',
+    'update.installing': 'Downloading & launching…',
+    'update.remindLater': 'Remind Later',
+    'update.skipVersion': 'Skip This Version',
+    'update.noNotes': 'No release notes provided.',
+    'update.checkFailed': 'Update check failed',
+    'update.launched': 'Installer launched',
+    'update.manualHint': 'Or run manually in terminal:',
+    'update.copyCmd': 'Copy command',
   },
 };
 

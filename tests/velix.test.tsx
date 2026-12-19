@@ -6,6 +6,7 @@ import { ReaderWorkbench } from '../src/components/ReaderWorkbench';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WelcomeStage } from '../src/components/WelcomeStage';
 import { HelpModal } from '../src/components/HelpModal';
+import { UpdateModal } from '../src/components/UpdateModal';
 import { I18nProvider, formatRouteSummary, nextLanguage, translate } from '../src/lib/i18n';
 import {
   DEFAULT_SETTINGS,
@@ -545,5 +546,35 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     fireEvent.change(jumpInput, { target: { value: '42' } });
     fireEvent.keyDown(jumpInput, { key: 'Enter' });
     expect(onPageChange).toHaveBeenCalledWith(42);
+  });
+
+  it('renders UpdateModal and handles install and skip version', () => {
+    const onInstallNow = vi.fn();
+    const onSkipVersion = vi.fn();
+    render(
+      <I18nProvider locale="zh-CN">
+        <UpdateModal
+          open={true}
+          onOpenChange={vi.fn()}
+          updateInfo={{
+            has_update: true,
+            skipped: false,
+            current_version: '0.1.0',
+            latest_version: '0.2.0',
+            release_notes: 'Faster scrolling',
+          }}
+          fallbackCommand="sudo dnf install -y ./Velix.rpm"
+          onInstallNow={onInstallNow}
+          onSkipVersion={onSkipVersion}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('update-modal')).toBeInTheDocument();
+    expect(screen.getByText(/v0\.2\.0/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '立即更新' }));
+    expect(onInstallNow).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '跳过此版本' }));
+    expect(onSkipVersion).toHaveBeenCalledWith('0.2.0');
   });
 });
