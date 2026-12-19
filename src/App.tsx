@@ -7,7 +7,7 @@ import { VaultView } from './components/VaultView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
 import { UpdateModal } from './components/UpdateModal';
-import { I18nProvider } from './lib/i18n';
+import { I18nProvider, formatUpdateError } from './lib/i18n';
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANNOTATIONS,
@@ -159,21 +159,25 @@ export const App: React.FC = () => {
   const handleCheckUpdates = useCallback(async () => {
     setCheckingUpdate(true);
     try {
-      const res = await checkForUpdates(true);
+      const res = await checkForUpdates(true, settings.update_endpoint);
       setUpdateInfo(res);
       if (res.has_update) {
         setUpdateModalOpen(true);
       } else if (res.error) {
-        toast.error(res.error);
+        toast.error(formatUpdateError(res.error, settings.language));
       } else {
-        toast.success(`已是最新版本 v${res.current_version}`);
+        toast.success(
+          settings.language === 'en'
+            ? `Up to date (v${res.current_version})`
+            : `已是最新版本 v${res.current_version}`
+        );
       }
     } catch {
-      toast.error('检查更新失败');
+      toast.error(settings.language === 'en' ? 'Update check failed' : '检查更新失败');
     } finally {
       setCheckingUpdate(false);
     }
-  }, []);
+  }, [settings.language, settings.update_endpoint]);
 
   const handleInstallUpdate = useCallback(async () => {
     if (!updateInfo) return;

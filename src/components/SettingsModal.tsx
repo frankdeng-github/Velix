@@ -195,6 +195,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   color: 'var(--text-primary)',
                 }}
               />
+              <p className="m-0 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                {t('update.endpointHint')}
+              </p>
             </section>
 
             {/* Desktop Shortcut */}
@@ -209,8 +212,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={() => {
                   createDesktopShortcut()
-                    .then((dest) => toast.success(`Created shortcut at ${dest}`))
-                    .catch(() => toast.error('Failed to create desktop shortcut'));
+                    .then((dest) => toast.success(`${t('settings.shortcutCreated')}: ${dest}`))
+                    .catch(() => toast.error(t('settings.shortcutFailed')));
                 }}
                 className="velix-btn cursor-pointer px-3 py-1.5 text-xs font-medium"
                 style={{
@@ -290,7 +293,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) =>
                   onUpdateSettings({ ...settings, byok_api_key: e.target.value })
                 }
-                placeholder="API key (stored locally only)"
+                placeholder={t('settings.apiKeyPlaceholder')}
                 className="w-full px-3 py-2 font-mono text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',

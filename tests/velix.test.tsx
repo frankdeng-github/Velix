@@ -7,7 +7,14 @@ import { SettingsModal } from '../src/components/SettingsModal';
 import { WelcomeStage } from '../src/components/WelcomeStage';
 import { HelpModal } from '../src/components/HelpModal';
 import { UpdateModal } from '../src/components/UpdateModal';
-import { I18nProvider, formatRouteSummary, nextLanguage, translate } from '../src/lib/i18n';
+import {
+  I18nProvider,
+  formatModelPackRole,
+  formatRouteSummary,
+  formatUpdateError,
+  nextLanguage,
+  translate,
+} from '../src/lib/i18n';
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANNOTATIONS,
@@ -19,6 +26,7 @@ import {
   addWatchedFolder,
   buildObsidianPreview,
   flattenOutline,
+  normalizeModelPackFromRust,
   normalizeSearchHit,
   normalizeSettingsFromRust,
   openPdf,
@@ -576,5 +584,17 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(onInstallNow).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '跳过此版本' }));
     expect(onSkipVersion).toHaveBeenCalledWith('0.2.0');
+  });
+
+  it('normalizes Rust ModelPack display_name and localizes roles & 403 update errors', () => {
+    const pack = normalizeModelPackFromRust({
+      id: 'rt-doclayout-v3',
+      display_name: 'RT-DocLayout V3',
+      size_label: '33M',
+      license: 'Apache-2.0',
+    });
+    expect(pack.name).toBe('RT-DocLayout V3');
+    expect(formatModelPackRole('rt-doclayout-v3', '', 'zh-CN')).toBe('版面与阅读顺序检测');
+    expect(formatUpdateError('HTTP status code 403', 'zh-CN')).toContain('403');
   });
 });

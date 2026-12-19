@@ -284,9 +284,12 @@ pub fn get_app_version() -> String {
 pub async fn check_for_updates(
     state: State<'_, AppState>,
     force: Option<bool>,
+    endpoint: Option<String>,
 ) -> Result<crate::updater::UpdateCheckResult, String> {
     let settings = state.get_settings().map_err(|e| e.to_string())?;
-    let endpoint = settings.update_endpoint;
+    let endpoint = endpoint
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(settings.update_endpoint);
     let skipped = settings.skipped_version;
     let force_flag = force.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
