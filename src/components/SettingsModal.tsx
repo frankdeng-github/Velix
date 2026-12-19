@@ -143,7 +143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="font-display mb-2 text-xs font-semibold tracking-wider"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                DESKTOP INTEGRATION
+                {t('settings.desktop')}
               </h3>
               <button
                 type="button"
@@ -159,7 +159,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   color: 'var(--text-primary)',
                 }}
               >
-                Create Desktop Shortcut
+                {t('settings.createShortcut')}
               </button>
             </section>
 
@@ -169,7 +169,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="font-display mb-2 text-xs font-semibold tracking-wider"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                OBSIDIAN EXPORT FOLDER
+                {t('settings.obsidianDir')}
               </h3>
               <input
                 type="text"
@@ -192,7 +192,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="font-display m-0 text-xs font-semibold tracking-wider"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                BYOK VISION API (TIER 1 · OPTIONAL)
+                {t('settings.byokTitle')}
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input
@@ -246,7 +246,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="font-display mb-2 text-xs font-semibold tracking-wider"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)
+                {t('settings.modelPacksTitle')}
               </h3>
               <div style={{ border: '1px solid var(--border-grout)' }}>
                 {modelPacks.map((pack, idx) => (
