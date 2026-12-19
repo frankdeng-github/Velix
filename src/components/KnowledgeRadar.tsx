@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
-import { useI18n } from '../lib/i18n';
+import { formatRadarTelemetry, useI18n } from '../lib/i18n';
 import type { SearchHit, SearchResponse } from '../types/velix';
 
 interface KnowledgeRadarProps {
@@ -23,7 +23,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
   onSearch,
   initialResponse,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [query, setQuery] = useState('flash attention SRAM 显存分块');
   const [notesOnly, setNotesOnly] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -133,8 +133,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
             style={{ color: 'var(--text-secondary)' }}
             data-testid="radar-telemetry"
           >
-            {response.elapsed_ms} ms · {response.total_hits.toLocaleString()} hits /{' '}
-            {response.total_docs.toLocaleString()} docs
+            {formatRadarTelemetry(response.elapsed_ms, response.total_hits, response.total_docs, locale)}
           </span>
         </div>
 

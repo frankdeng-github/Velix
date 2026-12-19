@@ -501,6 +501,7 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
       },
     ]);
     expect(flat).toEqual([
+      { title: 'Part I', page: 1, level: 1 },
       { title: 'Chapter 1', page: 1, level: 2 },
       { title: 'Chapter 2', page: 10, level: 2 },
     ]);

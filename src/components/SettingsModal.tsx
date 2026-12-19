@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { toast } from 'sonner';
 import { createDesktopShortcut } from '../lib/tauriBridge';
-import { formatModelPackRole, useI18n } from '../lib/i18n';
+import { formatModelPackRole, formatThemeLabel, useI18n } from '../lib/i18n';
 import type { LanguageMode, ModelPack, ThemeMode, VelixSettings } from '../types/velix';
 
 interface SettingsModalProps {
@@ -30,9 +30,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { value: 'en', label: 'English' },
   ];
   const themeOptions: { value: ThemeMode; label: string }[] = [
-    { value: 'light', label: 'Light (Andean Overcast)' },
-    { value: 'dark', label: 'Dark (Rain Dusk)' },
-    { value: 'optical', label: 'Optical Tint' },
+    { value: 'light', label: formatThemeLabel('light', locale) },
+    { value: 'dark', label: formatThemeLabel('dark', locale) },
+    { value: 'optical', label: formatThemeLabel('optical', locale) },
   ];
 
   return (

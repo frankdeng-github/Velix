@@ -30,6 +30,13 @@ export type MessageKey =
   | 'reader.notesEmpty'
   | 'reader.pageJumpHint'
   | 'reader.boxToMd'
+  | 'reader.tabFormula'
+  | 'reader.tabTable'
+  | 'reader.tabQuote'
+  | 'reader.extractEmpty'
+  | 'reader.quickJump'
+  | 'reader.demoBadge'
+  | 'common.open'
   | 'reader.pinned'
   | 'reader.jump'
   | 'reader.unpin'
@@ -82,6 +89,13 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.notesEmpty': '暂无笔记或摘录。',
     'reader.pageJumpHint': '输入页码后按回车跳转',
     'reader.boxToMd': '框选→MD (X)',
+    'reader.tabFormula': '公式 (LaTeX)',
+    'reader.tabTable': '表格 (Markdown)',
+    'reader.tabQuote': '原文摘录',
+    'reader.extractEmpty': '该区域未识别到文字。',
+    'reader.quickJump': '快速跳转',
+    'reader.demoBadge': '示例模式',
+    'common.open': '打开',
     'reader.pinned': '已钉住',
     'reader.jump': '跳转',
     'reader.unpin': '取消钉住',
@@ -133,6 +147,13 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.notesEmpty': '暂无笔记 / No notes yet.',
     'reader.pageJumpHint': '跳转页码 / Jump to page',
     'reader.boxToMd': '框选→MD (X)',
+    'reader.tabFormula': '公式 LaTeX',
+    'reader.tabTable': '表格 Table',
+    'reader.tabQuote': '摘录 Quote',
+    'reader.extractEmpty': '未识别到文字 / No text detected.',
+    'reader.quickJump': '快速跳转 / Quick jump',
+    'reader.demoBadge': '示例 Demo',
+    'common.open': '打开 Open',
     'reader.pinned': '已钉住 PINNED',
     'reader.jump': '跳转 Jump',
     'reader.unpin': '取消 Unpin',
@@ -184,6 +205,13 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.notesEmpty': 'No notes or extracts yet.',
     'reader.pageJumpHint': 'Type a page number and press Enter',
     'reader.boxToMd': 'Box → MD (X)',
+    'reader.tabFormula': 'Formula (LaTeX)',
+    'reader.tabTable': 'Table (MD)',
+    'reader.tabQuote': 'Quote',
+    'reader.extractEmpty': 'No text detected in this region.',
+    'reader.quickJump': 'Quick jump',
+    'reader.demoBadge': 'Demo',
+    'common.open': 'Open',
     'reader.pinned': 'PINNED',
     'reader.jump': 'Jump',
     'reader.unpin': 'Unpin',
@@ -226,6 +254,46 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
 
 export function translate(locale: LanguageMode, key: MessageKey): string {
   return MESSAGES[locale][key];
+}
+
+export function formatEngineLabel(label: string, locale: LanguageMode): string {
+  if (locale === 'en') return label;
+  const lower = label.toLowerCase();
+  if (lower === 'native' || lower.includes('xy-cut')) {
+    return locale === 'zh-CN' ? '原生文字提取' : '原生 Native';
+  }
+  return label;
+}
+
+export function formatThemeLabel(theme: 'light' | 'dark' | 'optical', locale: LanguageMode): string {
+  if (locale === 'zh-CN') {
+    if (theme === 'light') return '浅色（安第斯阴天）';
+    if (theme === 'dark') return '深色（雨幕黄昏）';
+    return '护眼光学着色';
+  }
+  if (locale === 'zh-en') {
+    if (theme === 'light') return '浅色 Light (Andean Overcast)';
+    if (theme === 'dark') return '深色 Dark (Rain Dusk)';
+    return '护眼 Optical Tint';
+  }
+  if (theme === 'light') return 'Light (Andean Overcast)';
+  if (theme === 'dark') return 'Dark (Rain Dusk)';
+  return 'Optical Tint';
+}
+
+export function formatRadarTelemetry(
+  elapsedMs: number,
+  totalHits: number,
+  totalDocs: number,
+  locale: LanguageMode
+): string {
+  if (locale === 'zh-CN') {
+    return `${elapsedMs} ms · ${totalHits.toLocaleString()} 条命中 / ${totalDocs.toLocaleString()} 篇文档`;
+  }
+  if (locale === 'zh-en') {
+    return `${elapsedMs} ms · ${totalHits.toLocaleString()} 命中 hits / ${totalDocs.toLocaleString()} docs`;
+  }
+  return `${elapsedMs} ms · ${totalHits.toLocaleString()} hits / ${totalDocs.toLocaleString()} docs`;
 }
 
 export function formatRouteSummary(badCmapPages: number, locale: LanguageMode): string {
