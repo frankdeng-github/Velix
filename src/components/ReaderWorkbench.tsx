@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { toast } from 'sonner';
@@ -6,6 +6,7 @@ import {
   BookOpen,
   Copy,
   FileText,
+  HelpCircle,
   Image as ImageIcon,
   Pin,
   PinOff,
@@ -15,10 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import { LANGUAGE_BADGE, nextLanguage, useI18n } from '../lib/i18n';
+import { getPageTile } from '../lib/tauriBridge';
+import { TileRenderer, decodeTileResponse } from '../lib/webglTileRenderer';
+import { PrefetchScheduler } from '../lib/prefetchScheduler';
 import type {
   AnnotationRecord,
   DocumentMeta,
   ExtractionResult,
+  NormalizedRect,
   PinRecord,
   ThemeMode,
 } from '../types/velix';
@@ -29,19 +34,26 @@ interface ReaderWorkbenchProps {
   totalDocs: number;
   annotations: AnnotationRecord[];
   pin: PinRecord | null;
-  extraction: ExtractionResult;
+  pinPreviewUrl?: string | null;
+  extraction: ExtractionResult | null;
   theme: ThemeMode;
   autoCrop: boolean;
+  isLivePdf?: boolean;
+  isDemoMode?: boolean;
   onPageChange: (nextPage: number) => void;
   onSwitchToVault: () => void;
   onOpenRadar: () => void;
   onOpenSettings: () => void;
+  onOpenHelp?: () => void;
+  onPickPdf?: () => void;
   onSaveToNotes: (extraction: ExtractionResult) => void;
   onUnpin: () => void;
   onTogglePin: () => void;
   onToggleAutoCrop?: () => void;
   onOpenPdfPath?: (path: string) => void;
   onPinRegion?: () => void;
+  onExtractRegion?: (rect: NormalizedRect, rectLabel: string) => void;
+  onCloseExtraction?: () => void;
 }
 
 const OUTLINE_ITEMS = [
@@ -61,50 +73,168 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
   totalDocs,
   annotations,
   pin,
+  pinPreviewUrl = null,
   extraction,
   autoCrop,
+  isLivePdf = false,
+  isDemoMode = false,
   onPageChange,
   onSwitchToVault,
   onOpenRadar,
   onOpenSettings,
+  onOpenHelp,
+  onPickPdf,
   onSaveToNotes,
   onUnpin,
   onTogglePin,
   onToggleAutoCrop,
   onOpenPdfPath,
   onPinRegion,
+  onExtractRegion,
+  onCloseExtraction,
 }) => {
   const { locale, t, onChangeLocale } = useI18n();
-  const [zoom, setZoom] = useState(135);
-  const [boxSelectActive, setBoxSelectActive] = useState(true);
+  const [zoom, setZoom] = useState(100);
+  const [boxSelectActive, setBoxSelectActive] = useState(!isLivePdf);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [openPdfDialogOpen, setOpenPdfDialogOpen] = useState(false);
   const [pdfPathInput, setPdfPathInput] = useState('');
   const [extractTab, setExtractTab] = useState<'latex' | 'gfm' | 'quote'>('latex');
 
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<TileRenderer | null>(null);
+  const schedulerRef = useRef(new PrefetchScheduler(3));
+
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragRect, setDragRect] = useState<NormalizedRect | null>(null);
+
+  // Render real PDF page via WebGL2 / Canvas2D TileRenderer when isLivePdf is true
+  useEffect(() => {
+    if (!isLivePdf || !canvasRef.current) return;
+    if (!rendererRef.current) {
+      rendererRef.current = new TileRenderer(canvasRef.current);
+    }
+    const renderer = rendererRef.current;
+    const width = Math.min(2048, Math.round(760 * (zoom / 100)));
+    const height = Math.min(2048, Math.round(width * 1.294));
+    let cancelled = false;
+
+    getPageTile(doc.doc_hash, page, width, height, autoCrop)
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const frame = decodeTileResponse(raw);
+        renderer.uploadAndDrawTile(`${doc.doc_hash}:${page}:${width}:${autoCrop}`, frame);
+        const plan = schedulerRef.current.computePlan(page, doc.page_count);
+        for (const nextP of plan.pagesToPrefetch) {
+          void getPageTile(doc.doc_hash, nextP, width, height, autoCrop);
+        }
+      })
+      .catch(() => {
+        // leave canvas intact if render fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLivePdf, doc.doc_hash, doc.page_count, page, zoom, autoCrop]);
+
+  useEffect(() => {
+    return () => {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  // Reader keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        onPageChange(Math.max(1, page - 1));
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        onPageChange(Math.min(doc.page_count, page + 1));
+      } else if (e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        setBoxSelectActive((v) => !v);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setZoom((z) => Math.min(200, z + 15));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        setZoom((z) => Math.max(70, z - 15));
+      } else if (e.key === '0') {
+        e.preventDefault();
+        setZoom(100);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [doc.page_count, onPageChange, page]);
+
   const docAnnotations = annotations.filter((a) => a.doc_hash === doc.doc_hash);
   const formattedPage = String(page).padStart(2, '0');
   const formattedTotal = String(doc.page_count).padStart(2, '0');
 
-  const activeExtractText =
-    extractTab === 'latex'
-      ? `$$\n${extraction.latex ?? ''}\n$$\n\n[p.${page}](${extraction.deep_link})`
-      : extractTab === 'gfm'
-        ? extraction.gfm_table ?? extraction.markdown
-        : extraction.quote ?? extraction.markdown;
+  const activeExtractText = extraction
+    ? extractTab === 'latex' && extraction.latex
+      ? `$$\n${extraction.latex}\n$$\n\n[p.${page}](${extraction.deep_link})`
+      : extractTab === 'gfm' && extraction.gfm_table
+        ? extraction.gfm_table
+        : extraction.quote ?? extraction.markdown
+    : '';
 
   const handleCopyMarkdown = async () => {
+    if (!activeExtractText) return;
     try {
       await navigator.clipboard?.writeText(activeExtractText);
     } catch {
-      // clipboard may be unavailable in headless tests
+      // clipboard unavailable in headless tests
     }
-    toast.success('Copied Markdown with velix:// deep link');
+    toast.success(locale === 'en' ? 'Copied Markdown' : '已复制 Markdown');
   };
 
   const handleCopyPng = () => {
-    toast.success('Copied 2× HiDPI PNG region to clipboard');
+    toast.success(locale === 'en' ? 'Copied PNG region' : '已复制区域 PNG');
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!boxSelectActive) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    dragStartRef.current = { x, y };
+    setDragRect({ x, y, width: 0, height: 0 });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragStartRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const sx = dragStartRef.current.x;
+    const sy = dragStartRef.current.y;
+    setDragRect({
+      x: Math.min(sx, cx),
+      y: Math.min(sy, cy),
+      width: Math.abs(cx - sx),
+      height: Math.abs(cy - sy),
+    });
+  };
+
+  const handlePointerUp = () => {
+    if (!dragStartRef.current) return;
+    const finalRect = dragRect;
+    dragStartRef.current = null;
+    if (finalRect && finalRect.width > 0.01 && finalRect.height > 0.01) {
+      const label = `${Math.round(finalRect.width * 612)} × ${Math.round(finalRect.height * 792)} pt`;
+      onExtractRegion?.(finalRect, label);
+    }
+    setDragRect(null);
   };
 
   return (
@@ -112,7 +242,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
       className="relative flex min-h-[100dvh] w-full flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
-      {/* Top-Left Stacked Folio Telemetry — NO full-width gray toolbar */}
+      {/* Top-Left Stacked Folio Telemetry */}
       <header
         className="pointer-events-auto fixed left-4 top-4 z-20 flex flex-col"
         style={{
@@ -121,18 +251,26 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
         }}
         aria-label="Reader Telemetry"
       >
-        {/* Row 1: Brand | Mode Switch | Radar Search | Settings */}
+        {/* Row 1: Brand | Mode Switch | Radar Search | Open PDF | Help | Lang | Settings */}
         <div
-          className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5 text-xs"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-xs"
           style={{ borderBottom: '1px solid var(--border-grout)' }}
         >
           <span className="font-display text-sm font-bold tracking-wider">VELIX</span>
+          {isDemoMode && (
+            <span
+              className="px-1.5 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--accent-pin-bg)',
+                color: 'var(--accent-pin)',
+              }}
+            >
+              {locale === 'en' ? 'Demo' : '示例模式'}
+            </span>
+          )}
           <span style={{ color: 'var(--border-grout)' }}>|</span>
-          <span
-            className="font-medium"
-            style={{ color: 'var(--accent-primary)' }}
-          >
-            Reader
+          <span className="font-medium" style={{ color: 'var(--accent-primary)' }}>
+            {t('nav.reader')}
           </span>
           <span style={{ color: 'var(--text-secondary)' }}>·</span>
           <button
@@ -141,7 +279,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             className="velix-btn cursor-pointer px-1 py-0.5 text-xs"
             style={{ color: 'var(--text-secondary)' }}
           >
-            Vault (<span className="tabular-nums">{totalDocs.toLocaleString()}</span>)
+            {t('nav.vault')} (<span className="tabular-nums">{totalDocs.toLocaleString()}</span>)
           </button>
           <span style={{ color: 'var(--border-grout)' }}>|</span>
           <button
@@ -151,17 +289,28 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             style={{ color: 'var(--text-primary)' }}
           >
             <Search className="h-3 w-3" aria-hidden="true" />
-            <span>⌘K Search</span>
+            <span>{t('nav.search')}</span>
           </button>
+          <span style={{ color: 'var(--border-grout)' }}>|</span>
           <button
             type="button"
-            onClick={() => setOpenPdfDialogOpen(true)}
+            onClick={() => (onPickPdf ? onPickPdf() : setOpenPdfDialogOpen(true))}
             className="velix-btn cursor-pointer px-1 py-0.5 text-xs"
             style={{ color: 'var(--text-primary)' }}
           >
             {t('nav.openPdf')}
           </button>
-          <span style={{ color: 'var(--border-grout)' }}>|</span>
+          {onOpenHelp && (
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              className="velix-btn cursor-pointer p-1"
+              aria-label="Help"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             data-testid="lang-toggle"
@@ -178,15 +327,15 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="velix-btn ml-1 cursor-pointer p-1"
-            aria-label="Open Settings"
+            className="velix-btn cursor-pointer p-1"
+            aria-label={t('nav.settings')}
             style={{ color: 'var(--text-secondary)' }}
           >
             <Settings className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Row 2: Folio counter / zoom / route telemetry */}
+        {/* Row 2: Page / Zoom / Auto-crop */}
         <div
           className="flex flex-wrap items-center gap-x-2 px-3 py-1 text-[11px]"
           style={{
@@ -233,17 +382,15 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             className="velix-btn cursor-pointer px-1"
             style={{ color: autoCrop ? 'var(--accent-primary)' : 'var(--text-secondary)' }}
           >
-            {autoCrop ? 'Auto-crop' : 'Full Bleed'}
+            {autoCrop ? t('reader.autoCrop') : t('reader.fullBleed')}
           </button>
           <span>·</span>
-          <span>2-Col</span>
-          <span>·</span>
-          <span style={{ color: 'var(--accent-verified)' }}>Native XY-Cut++</span>
-          <span>·</span>
-          <span className="font-display font-semibold">60 fps</span>
+          <span style={{ color: 'var(--accent-verified)' }}>
+            {doc.short_hash}
+          </span>
         </div>
 
-        {/* Row 3: Drawers & Box-Select Mode */}
+        {/* Row 3: Outline / Notes / Box-select */}
         <div className="flex items-center gap-x-2 px-3 py-1 text-[11px]">
           <button
             type="button"
@@ -252,7 +399,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             style={{ color: 'var(--text-secondary)' }}
           >
             <BookOpen className="h-3 w-3" aria-hidden="true" />
-            Outline
+            {t('reader.outline')}
           </button>
           <span style={{ color: 'var(--text-secondary)' }}>·</span>
           <button
@@ -262,7 +409,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             style={{ color: 'var(--text-secondary)' }}
           >
             <FileText className="h-3 w-3" aria-hidden="true" />
-            Notes (<span className="tabular-nums">{docAnnotations.length}</span>)
+            {t('reader.notes')} (<span className="tabular-nums">{docAnnotations.length}</span>)
           </button>
           <span style={{ color: 'var(--text-secondary)' }}>·</span>
           <button
@@ -275,337 +422,310 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             }}
           >
             <Scan className="h-3 w-3" aria-hidden="true" />
-            Box → MD (X)
+            {t('reader.boxToMd')}
           </button>
         </div>
       </header>
 
-      {/* Primary ~92% Architectural Reading Stage */}
+      {/* Primary Reading Stage */}
       <main
-        className="flex flex-1 items-center justify-center px-4 pb-44 pt-28 md:pb-24 md:pt-16"
+        className="relative flex flex-1 items-center justify-center px-4 pb-44 pt-28 md:pb-24 md:pt-16"
         data-testid="page-stage"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        style={{ cursor: boxSelectActive ? 'crosshair' : 'default' }}
       >
-        <article
-          className="relative w-full max-w-[760px] px-7 py-8 md:px-11 md:py-10"
-          style={{
-            backgroundColor: 'var(--bg-paper)',
-            border: '1px solid var(--border-grout)',
-            filter: 'var(--paper-filter)',
-            color: '#141923',
-          }}
-        >
-          {/* Running header inside PDF proof sheet */}
+        {isLivePdf ? (
           <div
-            className="mb-5 flex items-baseline justify-between gap-4 pb-2 text-[10px]"
-            style={{ borderBottom: '1px solid #C7CFD9', color: '#4F5B6E' }}
-          >
-            <span className="truncate font-medium">
-              {doc.title}
-            </span>
-            <span className="font-mono shrink-0">
-              {doc.authors[0]} · {doc.year} · {doc.short_hash}
-            </span>
-          </div>
-
-          {/* Dual-Column Academic Content */}
-          <div className="grid grid-cols-1 gap-6 text-[12.5px] leading-[1.6] md:grid-cols-2">
-            {/* Left column */}
-            <div className="space-y-3">
-              <h2 className="text-[13px] font-semibold tracking-tight text-[#141923]">
-                3.1 Forward Pass &amp; Deferred Rescaling
-              </h2>
-              <p className="text-[#1E2533]">
-                In FlashAttention-2, we keep the unnormalized output accumulator inside on-chip
-                SRAM registers across the inner loop over key/value blocks. Rather than rescaling
-                at every block boundary, we accumulate the running maximum and log-sum-exp scalar
-                statistics independently.
-              </p>
-              <p
-                className="px-1.5 py-1 text-[#141923]"
-                style={{
-                  backgroundColor: 'rgba(184, 125, 20, 0.16)',
-                  borderLeft: '2px solid #B87D14',
-                }}
-              >
-                As illustrated in{' '}
-                <button
-                  type="button"
-                  onClick={onTogglePin}
-                  className="cursor-pointer font-semibold underline decoration-[#B87D14] underline-offset-2"
-                >
-                  Figure 2
-                </button>
-                , partitioning along the sequence length dimension increases warp occupancy and
-                eliminates redundant shared-memory barriers on A100 GPUs.
-              </p>
-              <p className="text-[#1E2533]">
-                Because non-matmul operations (softmax, rescaling, masking) account for a
-                disproportionate share of wall-clock latency when tensor cores are saturated,
-                reducing these FLOPs directly lifts achieved throughput toward peak HBM bandwidth.
-              </p>
-            </div>
-
-            {/* Right column with Kiln Terracotta 45°-notched Box-Select Marquee */}
-            <div className="space-y-3">
-              <h2 className="text-[13px] font-semibold tracking-tight text-[#141923]">
-                3.2 Output Normalization Step
-              </h2>
-              <p className="text-[#1E2533]">
-                After iterating over all key/value tiles{' '}
-                <span className="font-mono text-[11px]">j ∈ [1, T_c]</span>, the final output block
-                is normalized once before writing back to HBM:
-              </p>
-
-              <div
-                className={boxSelectActive ? 'chamfer-45 relative p-3.5' : 'relative p-3.5'}
-                style={{
-                  border: boxSelectActive ? '1.5px solid #C84B31' : '1px dashed #C7CFD9',
-                  backgroundColor: boxSelectActive ? 'rgba(200, 75, 49, 0.06)' : 'transparent',
-                }}
-                aria-label="Box-select extraction region"
-              >
-                {boxSelectActive && (
-                  <span
-                    className="font-mono absolute -top-2.5 right-3 px-1.5 py-0.5 text-[10px] font-medium"
-                    style={{
-                      backgroundColor: '#C84B31',
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    {extraction.rect_label}
-                  </span>
-                )}
-                <div className="font-mono py-2 text-center text-[13px] font-medium tracking-tight text-[#141923]">
-                  O<sub>i</sub>
-                  <sup>(j)</sup> = diag(ℓ<sub>i</sub>
-                  <sup>(j)</sup>)<sup>−1</sup> · Õ<sub>i</sub>
-                  <sup>(j)</sup>
-                </div>
-                <div className="font-mono mt-1 flex justify-between text-[10px] text-[#4F5B6E]">
-                  <span>Eq. (4)</span>
-                  <span>312,418,214,68</span>
-                </div>
-              </div>
-
-              <p className="text-[#1E2533]">
-                This single deferred division reduces memory writes per tile and keeps numerical
-                error bounded under BF16/FP16 accumulation across long context lengths up to 64k
-                tokens.
-              </p>
-            </div>
-          </div>
-
-          {/* Running footer inside proof sheet */}
-          <div
-            className="mt-6 flex items-center justify-between pt-2 font-mono text-[10px]"
-            style={{ borderTop: '1px solid #C7CFD9', color: '#4F5B6E' }}
-          >
-            <span>XY-Cut++ reading order · 0 hidden Tr=3 chars</span>
-            <span>{formattedPage}</span>
-          </div>
-        </article>
-      </main>
-
-      {/* Bottom-Right Flush Tile Dock (Diagonal pairing with top-left telemetry) */}
-      <aside
-        className="fixed bottom-4 right-4 z-20 flex max-w-[min(420px,calc(100vw-2rem))] flex-col gap-2"
-        aria-label="Active Pin and Extraction Dock"
-      >
-        {/* Cross-Page Ochre-Seamed Pin Loupe */}
-        {pin && (
-          <div
-            className="chamfer-45-sm flex flex-col"
+            className="relative overflow-hidden"
             style={{
-              backgroundColor: 'var(--bg-surface)',
+              backgroundColor: 'var(--bg-paper)',
               border: '1px solid var(--border-grout)',
-              borderLeft: '3px solid var(--accent-pin)',
+              filter: 'var(--paper-filter)',
+            }}
+          >
+            <canvas ref={canvasRef} data-testid="pdf-canvas" className="block max-w-full" />
+          </div>
+        ) : (
+          <article
+            className="relative w-full max-w-[760px] px-7 py-8 md:px-11 md:py-10"
+            style={{
+              backgroundColor: 'var(--bg-paper)',
+              border: '1px solid var(--border-grout)',
+              filter: 'var(--paper-filter)',
+              color: '#141923',
             }}
           >
             <div
-              className="flex items-center justify-between px-3 py-1.5 text-[11px]"
-              style={{ borderBottom: '1px solid var(--border-grout)' }}
+              className="mb-5 flex items-baseline justify-between gap-4 pb-2 text-[10px]"
+              style={{ borderBottom: '1px solid #C7CFD9', color: '#4F5B6E' }}
             >
-              <span
-                className="font-display flex items-center gap-1.5 font-bold tracking-wide"
-                style={{ color: 'var(--accent-pin)' }}
-              >
-                <Pin className="h-3 w-3" aria-hidden="true" />
-                PINNED · p.{String(pin.page).padStart(2, '0')} · {pin.label}
+              <span className="truncate font-medium">{doc.title}</span>
+              <span className="font-mono shrink-0">
+                {doc.authors[0]} · {doc.year} · {doc.short_hash}
               </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onPageChange(pin.page)}
-                  className="velix-btn cursor-pointer font-medium"
-                  style={{ color: 'var(--accent-primary)' }}
-                >
-                  Jump p.{String(pin.page).padStart(2, '0')}
-                </button>
-                <button
-                  type="button"
-                  onClick={onUnpin}
-                  className="velix-btn flex cursor-pointer items-center gap-0.5"
-                  style={{ color: 'var(--text-secondary)' }}
-                  aria-label="Unpin reference"
-                >
-                  <PinOff className="h-3 w-3" aria-hidden="true" />
-                  Unpin
-                </button>
-              </div>
             </div>
-            <div className="flex items-center gap-3 px-3 py-2 text-[11px]">
-              <div
-                className="grid h-10 w-16 shrink-0 grid-cols-3 gap-0.5 p-1"
-                style={{
-                  backgroundColor: 'var(--bg-paper)',
-                  border: '1px solid var(--border-grout)',
-                }}
-                aria-hidden="true"
-              >
-                <div style={{ backgroundColor: 'var(--accent-pin-bg)' }} />
-                <div style={{ backgroundColor: 'var(--border-grout)' }} />
-                <div style={{ backgroundColor: 'var(--accent-pin-bg)' }} />
-                <div className="col-span-3" style={{ backgroundColor: 'var(--bg-canvas)' }} />
-              </div>
-              <p className="m-0 leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                SRAM tiling diagram comparing warp-split occupancy vs. sequence-length split.
-              </p>
-            </div>
-          </div>
-        )}
 
-        {/* Terracotta-Seamed 45°-Notched Markdown Extraction Dock */}
-        <div
-          className="chamfer-45-sm flex flex-col"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-grout)',
-            borderLeft: '3px solid var(--accent-extract)',
-          }}
-        >
-          <div
-            className="flex items-center justify-between px-3 py-1.5 text-[11px]"
-            style={{ borderBottom: '1px solid var(--border-grout)' }}
-          >
-            <span
-              className="font-display font-bold tracking-wide"
-              style={{ color: 'var(--accent-extract)' }}
-            >
-              EXTRACT · {extraction.elapsed_ms} ms
-            </span>
-            <span
-              className="truncate pl-2 font-mono text-[10px]"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {extraction.engine_label}
-            </span>
-          </div>
-
-          <Tabs.Root
-            value={extractTab}
-            onValueChange={(v) => setExtractTab(v as 'latex' | 'gfm' | 'quote')}
-          >
-            <Tabs.List
-              className="flex text-[11px]"
-              style={{ borderBottom: '1px solid var(--border-grout)' }}
-            >
-              {(['latex', 'gfm', 'quote'] as const).map((tab) => (
-                <Tabs.Trigger
-                  key={tab}
-                  value={tab}
-                  className="cursor-pointer px-3 py-1.5 font-medium"
+            <div className="grid grid-cols-1 gap-6 text-[12.5px] leading-[1.6] md:grid-cols-2">
+              <div className="space-y-3">
+                <h2 className="text-[13px] font-semibold tracking-tight text-[#141923]">
+                  3.1 Forward Pass &amp; Deferred Rescaling
+                </h2>
+                <p className="text-[#1E2533]">
+                  In FlashAttention-2, we keep the unnormalized output accumulator inside on-chip
+                  SRAM registers across the inner loop over key/value blocks.
+                </p>
+                <p
+                  className="px-1.5 py-1 text-[#141923]"
                   style={{
-                    color:
-                      extractTab === tab ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    backgroundColor:
-                      extractTab === tab ? 'var(--bg-surface-elevated)' : 'transparent',
-                    borderRight: '1px solid var(--border-grout)',
+                    backgroundColor: 'rgba(184, 125, 20, 0.16)',
+                    borderLeft: '2px solid #B87D14',
                   }}
                 >
-                  {tab === 'latex' ? 'LaTeX' : tab === 'gfm' ? 'GFM' : 'Quote'}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
+                  As illustrated in{' '}
+                  <button
+                    type="button"
+                    onClick={onTogglePin}
+                    className="cursor-pointer font-semibold underline decoration-[#B87D14] underline-offset-2"
+                  >
+                    Figure 2
+                  </button>
+                  , partitioning along the sequence length dimension increases warp occupancy.
+                </p>
+              </div>
+              <div className="space-y-3">
+                <h2 className="text-[13px] font-semibold tracking-tight text-[#141923]">
+                  3.2 Output Normalization Step
+                </h2>
+                <div
+                  className={boxSelectActive ? 'chamfer-45 relative p-3.5' : 'relative p-3.5'}
+                  style={{
+                    border: boxSelectActive ? '1.5px solid #C84B31' : '1px dashed #C7CFD9',
+                    backgroundColor: boxSelectActive ? 'rgba(200, 75, 49, 0.06)' : 'transparent',
+                  }}
+                >
+                  <div className="font-mono py-2 text-center text-[13px] font-medium text-[#141923]">
+                    O<sub>i</sub>
+                    <sup>(j)</sup> = diag(ℓ<sub>i</sub>
+                    <sup>(j)</sup>)<sup>−1</sup> · Õ<sub>i</sub>
+                    <sup>(j)</sup>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        )}
 
-            <Tabs.Content value={extractTab} className="px-3 py-2">
-              <pre
-                className="m-0 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {activeExtractText}
-              </pre>
-            </Tabs.Content>
-          </Tabs.Root>
-
+        {/* Active pointer-drag box-select marquee */}
+        {dragRect && dragRect.width > 0.005 && dragRect.height > 0.005 && (
           <div
-            className="truncate px-3 py-1 font-mono text-[10px]"
+            className="chamfer-45-sm pointer-events-none absolute"
             style={{
-              borderTop: '1px solid var(--border-grout)',
-              color: 'var(--text-secondary)',
+              left: `${dragRect.x * 100}%`,
+              top: `${dragRect.y * 100}%`,
+              width: `${dragRect.width * 100}%`,
+              height: `${dragRect.height * 100}%`,
+              border: '1.5px solid var(--accent-extract)',
+              backgroundColor: 'var(--accent-extract-bg)',
             }}
-            title={extraction.deep_link}
-          >
-            {extraction.deep_link}
-          </div>
+          />
+        )}
+      </main>
 
-          <div
-            className="flex flex-wrap items-center justify-between gap-1 px-2 py-1.5 text-[11px]"
-            style={{ borderTop: '1px solid var(--border-grout)' }}
-          >
-            <button
-              type="button"
-              onClick={handleCopyMarkdown}
-              className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1 font-medium"
+      {/* Bottom-Right On-Demand Tile Docks */}
+      {(pin !== null || extraction !== null) && (
+        <aside
+          className="fixed bottom-4 right-4 z-20 flex max-w-[min(420px,calc(100vw-2rem))] flex-col gap-2"
+          aria-label="Active Pin and Extraction Dock"
+        >
+          {pin && (
+            <div
+              className="chamfer-45-sm flex flex-col"
               style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--accent-primary-fg)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-grout)',
+                borderLeft: '3px solid var(--accent-pin)',
               }}
             >
-              <Copy className="h-3 w-3" aria-hidden="true" />
-              Copy Markdown (⌘C)
-            </button>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => (onPinRegion ? onPinRegion() : onTogglePin())}
-                className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1"
-                style={{
-                  border: '1px solid var(--border-grout)',
-                  color: 'var(--accent-pin)',
-                }}
+              <div
+                className="flex items-center justify-between px-3 py-1.5 text-[11px]"
+                style={{ borderBottom: '1px solid var(--border-grout)' }}
               >
-                <Pin className="h-3 w-3" aria-hidden="true" />
-                {t('reader.pinRegion')}
-              </button>
-              <button
-                type="button"
-                onClick={() => onSaveToNotes(extraction)}
-                className="velix-btn cursor-pointer px-2 py-1"
-                style={{
-                  border: '1px solid var(--border-grout)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                Save to Notes
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyPng}
-                className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1"
-                style={{
-                  border: '1px solid var(--border-grout)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <ImageIcon className="h-3 w-3" aria-hidden="true" />
-                Copy PNG
-              </button>
+                <span
+                  className="font-display flex items-center gap-1.5 font-bold tracking-wide"
+                  style={{ color: 'var(--accent-pin)' }}
+                >
+                  <Pin className="h-3 w-3" aria-hidden="true" />
+                  {t('reader.pinned')} · p.{String(pin.page).padStart(2, '0')} · {pin.label}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onPageChange(pin.page)}
+                    className="velix-btn cursor-pointer font-medium"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    {t('reader.jump')} p.{String(pin.page).padStart(2, '0')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onUnpin}
+                    className="velix-btn flex cursor-pointer items-center gap-0.5"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <PinOff className="h-3 w-3" aria-hidden="true" />
+                    {t('reader.unpin')}
+                  </button>
+                </div>
+              </div>
+              {pinPreviewUrl && (
+                <div className="p-2">
+                  <img
+                    src={pinPreviewUrl}
+                    alt={pin.label}
+                    className="max-h-28 w-full object-contain"
+                    style={{ border: '1px solid var(--border-grout)' }}
+                  />
+                </div>
+              )}
             </div>
-          </div>
-        </div>
-      </aside>
+          )}
 
-      {/* Radix Outline Drawer (occasional overlay) */}
+          {extraction && (
+            <div
+              className="chamfer-45-sm flex flex-col"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-grout)',
+                borderLeft: '3px solid var(--accent-extract)',
+              }}
+            >
+              <div
+                className="flex items-center justify-between px-3 py-1.5 text-[11px]"
+                style={{ borderBottom: '1px solid var(--border-grout)' }}
+              >
+                <span
+                  className="font-display font-bold tracking-wide"
+                  style={{ color: 'var(--accent-extract)' }}
+                >
+                  {t('reader.extract')} · {extraction.elapsed_ms} ms
+                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="truncate font-mono text-[10px]"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    {extraction.engine_label}
+                  </span>
+                  {onCloseExtraction && (
+                    <button
+                      type="button"
+                      onClick={onCloseExtraction}
+                      className="velix-btn cursor-pointer p-0.5"
+                      aria-label="Close extraction"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <Tabs.Root
+                value={extractTab}
+                onValueChange={(v) => setExtractTab(v as 'latex' | 'gfm' | 'quote')}
+              >
+                <Tabs.List
+                  className="flex text-[11px]"
+                  style={{ borderBottom: '1px solid var(--border-grout)' }}
+                >
+                  {(['latex', 'gfm', 'quote'] as const).map((tab) => (
+                    <Tabs.Trigger
+                      key={tab}
+                      value={tab}
+                      className="cursor-pointer px-3 py-1.5 font-medium"
+                      style={{
+                        color: extractTab === tab ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        backgroundColor:
+                          extractTab === tab ? 'var(--bg-surface-elevated)' : 'transparent',
+                        borderRight: '1px solid var(--border-grout)',
+                      }}
+                    >
+                      {tab === 'latex' ? 'LaTeX' : tab === 'gfm' ? 'GFM' : 'Quote'}
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+
+                <Tabs.Content value={extractTab} className="px-3 py-2">
+                  <pre
+                    className="m-0 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {activeExtractText}
+                  </pre>
+                </Tabs.Content>
+              </Tabs.Root>
+
+              <div
+                className="flex flex-wrap items-center justify-between gap-1 px-2 py-1.5 text-[11px]"
+                style={{ borderTop: '1px solid var(--border-grout)' }}
+              >
+                <button
+                  type="button"
+                  onClick={handleCopyMarkdown}
+                  className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1 font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-primary)',
+                    color: 'var(--accent-primary-fg)',
+                  }}
+                >
+                  <Copy className="h-3 w-3" aria-hidden="true" />
+                  {t('reader.copyMarkdown')}
+                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => (onPinRegion ? onPinRegion() : onTogglePin())}
+                    className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1"
+                    style={{
+                      border: '1px solid var(--border-grout)',
+                      color: 'var(--accent-pin)',
+                    }}
+                  >
+                    <Pin className="h-3 w-3" aria-hidden="true" />
+                    {t('reader.pinRegion')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSaveToNotes(extraction)}
+                    className="velix-btn cursor-pointer px-2 py-1"
+                    style={{
+                      border: '1px solid var(--border-grout)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {t('reader.saveToNotes')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyPng}
+                    className="velix-btn flex cursor-pointer items-center gap-1 px-2 py-1"
+                    style={{
+                      border: '1px solid var(--border-grout)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <ImageIcon className="h-3 w-3" aria-hidden="true" />
+                    {t('reader.copyPng')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Outline Drawer */}
       <Dialog.Root open={outlineOpen} onOpenChange={setOutlineOpen}>
         <Dialog.Portal>
           <Dialog.Overlay
@@ -625,14 +745,10 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
               style={{ borderBottom: '1px solid var(--border-grout)' }}
             >
               <Dialog.Title className="font-display text-sm font-bold tracking-wide">
-                OUTLINE
+                {t('reader.outline')}
               </Dialog.Title>
               <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="velix-btn cursor-pointer p-1"
-                  aria-label="Close outline"
-                >
+                <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </Dialog.Close>
@@ -664,7 +780,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
         </Dialog.Portal>
       </Dialog.Root>
 
-      {/* Radix Notes Drawer */}
+      {/* Notes Drawer */}
       <Dialog.Root open={notesOpen} onOpenChange={setNotesOpen}>
         <Dialog.Portal>
           <Dialog.Overlay
@@ -684,14 +800,10 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
               style={{ borderBottom: '1px solid var(--border-grout)' }}
             >
               <Dialog.Title className="font-display text-sm font-bold tracking-wide">
-                NOTES ({docAnnotations.length})
+                {t('reader.notes')} ({docAnnotations.length})
               </Dialog.Title>
               <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="velix-btn cursor-pointer p-1"
-                  aria-label="Close notes"
-                >
+                <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </Dialog.Close>
@@ -716,7 +828,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
                       className="cursor-pointer underline"
                       style={{ color: 'var(--accent-primary)' }}
                     >
-                      Jump
+                      {t('reader.jump')}
                     </button>
                   </div>
                   <p className="m-0 font-mono text-[11px] leading-snug" style={{ color: 'var(--text-primary)' }}>
@@ -728,7 +840,8 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      {/* Open PDF Dialog */}
+
+      {/* Fallback Open PDF Dialog (browser preview mode) */}
       <Dialog.Root open={openPdfDialogOpen} onOpenChange={setOpenPdfDialogOpen}>
         <Dialog.Portal>
           <Dialog.Overlay
@@ -745,7 +858,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
           >
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="font-display text-sm font-bold tracking-wide">
-                OPEN PDF
+                {t('nav.openPdf')}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button type="button" className="velix-btn cursor-pointer p-1" aria-label="Close">
