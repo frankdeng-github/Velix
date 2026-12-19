@@ -6,6 +6,7 @@ import { KnowledgeRadar } from './components/KnowledgeRadar';
 import { VaultView } from './components/VaultView';
 import { SettingsModal } from './components/SettingsModal';
 import { HelpModal } from './components/HelpModal';
+import { UpdateModal } from './components/UpdateModal';
 import { I18nProvider } from './lib/i18n';
 import {
   DEFAULT_SETTINGS,
@@ -16,10 +17,13 @@ import {
   SAMPLE_PIN,
   SAMPLE_WATCHED_FOLDERS,
   addWatchedFolder,
+  checkForUpdates,
   downloadModelPack,
   extractRegionMarkdown,
+  getAppVersion,
   getSettings,
   getStartupPdfPath,
+  installUpdate,
   isTauriEnv,
   listModelPacks,
   listVaultDocs,
@@ -38,6 +42,7 @@ import type {
   NormalizedRect,
   PinRecord,
   SearchHit,
+  UpdateCheckResult,
   VelixSettings,
   ViewMode,
   WatchedFolder,
@@ -59,6 +64,12 @@ export const App: React.FC = () => {
   const [radarOpen, setRadarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState('0.1.0');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateFallbackCmd, setUpdateFallbackCmd] = useState<string | null>(null);
 
   const activeDoc =
     docs.find((d) => d.doc_hash === activeDocHash) ?? docs[0] ?? SAMPLE_DOCS[0];
@@ -95,7 +106,24 @@ export const App: React.FC = () => {
       })
       .catch(() => {});
     listModelPacks().then(setModelPacks).catch(() => {});
-    getSettings().then(setSettings).catch(() => {});
+    getAppVersion().then(setAppVersion).catch(() => {});
+    getSettings()
+      .then((loaded) => {
+        setSettings(loaded);
+        if (isTauriEnv() && loaded.auto_check_updates !== false) {
+          window.setTimeout(() => {
+            checkForUpdates(false)
+              .then((res) => {
+                if (res.has_update && !res.skipped) {
+                  setUpdateInfo(res);
+                  setUpdateModalOpen(true);
+                }
+              })
+              .catch(() => {});
+          }, 1500);
+        }
+      })
+      .catch(() => {});
     if (isTauriEnv()) {
       getStartupPdfPath()
         .then((startupPath) => {
@@ -127,6 +155,55 @@ export const App: React.FC = () => {
     setSettings(next);
     saveSettings(next).catch(() => {});
   }, []);
+
+  const handleCheckUpdates = useCallback(async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await checkForUpdates(true);
+      setUpdateInfo(res);
+      if (res.has_update) {
+        setUpdateModalOpen(true);
+      } else if (res.error) {
+        toast.error(res.error);
+      } else {
+        toast.success(`已是最新版本 v${res.current_version}`);
+      }
+    } catch {
+      toast.error('检查更新失败');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo) return;
+    setInstallingUpdate(true);
+    try {
+      const res = await installUpdate(
+        updateInfo.download_url,
+        updateInfo.release_url,
+        updateInfo.asset_name
+      );
+      if (res.fallback_command) setUpdateFallbackCmd(res.fallback_command);
+      if (res.launched) {
+        toast.success('已启动安装程序');
+      } else {
+        toast.info(res.message);
+      }
+    } catch {
+      toast.error('安装更新失败');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [updateInfo]);
+
+  const handleSkipVersion = useCallback(
+    (version: string) => {
+      handleUpdateSettings({ ...settings, skipped_version: version });
+      setUpdateModalOpen(false);
+    },
+    [handleUpdateSettings, settings]
+  );
 
   const handleDownloadPack = useCallback(async (packId: string) => {
     try {
@@ -332,8 +409,22 @@ export const App: React.FC = () => {
         onOpenChange={setSettingsOpen}
         settings={settings}
         modelPacks={modelPacks}
+        appVersion={appVersion}
+        checkingUpdate={checkingUpdate}
+        updateInfo={updateInfo}
+        onCheckUpdates={() => void handleCheckUpdates()}
         onUpdateSettings={handleUpdateSettings}
         onDownloadPack={handleDownloadPack}
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        onOpenChange={setUpdateModalOpen}
+        updateInfo={updateInfo}
+        installing={installingUpdate}
+        fallbackCommand={updateFallbackCmd}
+        onInstallNow={() => void handleInstallUpdate()}
+        onSkipVersion={handleSkipVersion}
       />
 
       <HelpModal open={helpOpen} onOpenChange={setHelpOpen} />

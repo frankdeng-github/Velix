@@ -150,6 +150,7 @@ export interface UpdateInstallResult {
   message: string;
   fallback_command?: string | null;
   downloaded_path?: string | null;
+  file_path?: string | null;
 }
 
 export interface TileFrame {
