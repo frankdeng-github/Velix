@@ -1,197 +1,174 @@
-use serde::{Deserialize, Serialize};
+use std::path::Path;
+
 use tauri::ipc::Response;
-use velix_core::DeepLink;
+use tauri::State;
+use velix_core::{AnnotationRecord, NormalizedRect, PinRecord};
+use velix_index::{AppSettings, DetailedSearchResponse};
+use velix_pdf::ModelPackEntry;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ModelPackInfo {
-    pub id: String,
-    pub name: String,
-    pub size_label: String,
-    pub license: String,
-    pub role: String,
-    pub installed: bool,
+use crate::state::{AppState, DocumentSummaryDto, WatchedFolderDto};
+
+#[tauri::command]
+pub fn open_pdf(state: State<'_, AppState>, path: String) -> Result<DocumentSummaryDto, String> {
+    state.open_pdf(Path::new(&path))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct VelixSettingsDto {
-    pub theme: String,
-    pub auto_crop: bool,
-    pub byok_endpoint: String,
-    pub byok_model: String,
-    pub byok_api_key: String,
-    pub obsidian_export_dir: String,
-}
-
-/// Raw binary tile IPC (zero base64).
-/// Layout: [width u32 LE, height u32 LE, elapsed_us u32 LE, ...RGBA8 pixels]
-pub fn encode_tile_frame(width: u32, height: u32, elapsed_us: u32, rgba: &[u8]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(12 + rgba.len());
-    buf.extend_from_slice(&width.to_le_bytes());
-    buf.extend_from_slice(&height.to_le_bytes());
-    buf.extend_from_slice(&elapsed_us.to_le_bytes());
-    buf.extend_from_slice(rgba);
-    buf
+#[tauri::command]
+pub fn get_doc_info(state: State<'_, AppState>, doc_hash: String) -> Result<serde_json::Value, String> {
+    let info = state.pdf.open_document(&doc_hash, Path::new(&doc_hash)).ok();
+    Ok(serde_json::json!({ "doc_hash": doc_hash, "info": info }))
 }
 
 #[tauri::command]
 pub fn get_page_tile(
-    _doc_hash: String,
-    _page: u32,
+    state: State<'_, AppState>,
+    doc_hash: String,
+    page: u32,
     width: u32,
     height: u32,
-) -> Response {
-    let w = width.clamp(1, 2048);
-    let h = height.clamp(1, 2048);
-    let rgba = vec![255u8; (w * h * 4) as usize];
-    Response::new(encode_tile_frame(w, h, 0, &rgba))
+) -> Result<Response, String> {
+    let page_index = page.saturating_sub(1);
+    let bytes = state.render_tile_bytes(&doc_hash, page_index, width, height)?;
+    Ok(Response::new(bytes))
 }
 
 #[tauri::command]
-pub fn open_pdf(path: String) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "path": path, "status": "pending_pdf_engine_wire" }))
+pub fn render_region_preview(
+    state: State<'_, AppState>,
+    doc_hash: String,
+    page: u32,
+    rect: NormalizedRect,
+    max_dim: Option<u32>,
+) -> Result<Response, String> {
+    let page_index = page.saturating_sub(1);
+    let png = state.render_region_preview(&doc_hash, page_index, rect, max_dim.unwrap_or(512))?;
+    Ok(Response::new(png))
 }
 
 #[tauri::command]
-pub fn get_doc_info(doc_hash: String) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "doc_hash": doc_hash }))
+pub fn get_page_text_layout(
+    state: State<'_, AppState>,
+    doc_hash: String,
+    page: u32,
+) -> Result<serde_json::Value, String> {
+    let layout = state
+        .pdf
+        .extract_text_layout(&doc_hash, page.saturating_sub(1))
+        .map_err(|e| e.to_string())?;
+    serde_json::to_value(layout).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn get_page_text_layout(doc_hash: String, page: u32) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "doc_hash": doc_hash, "page": page, "blocks": [] }))
-}
-
-#[tauri::command]
-pub fn probe_page_route(doc_hash: String, page: u32) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({
-        "doc_hash": doc_hash,
-        "page": page,
-        "route": "CleanNative"
-    }))
+pub fn probe_page_route(
+    state: State<'_, AppState>,
+    doc_hash: String,
+    page: u32,
+) -> Result<serde_json::Value, String> {
+    let metrics = state
+        .pdf
+        .probe_page(&doc_hash, page.saturating_sub(1))
+        .map_err(|e| e.to_string())?;
+    serde_json::to_value(metrics).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn extract_region_markdown(
+    state: State<'_, AppState>,
     doc_hash: String,
     page: u32,
-    rect_label: String,
-) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({
-        "doc_hash": doc_hash,
-        "page": page,
-        "rect_label": rect_label,
-        "tier": "Native",
-        "elapsed_ms": 0,
-        "markdown": ""
-    }))
+    rect: NormalizedRect,
+) -> Result<velix_core::ExtractionResult, String> {
+    state.extract_region_markdown(&doc_hash, page.saturating_sub(1), rect)
 }
 
 #[tauri::command]
-pub fn list_annotations(_doc_hash: String) -> Result<Vec<serde_json::Value>, String> {
-    Ok(Vec::new())
+pub fn list_annotations(
+    state: State<'_, AppState>,
+    doc_hash: String,
+) -> Result<Vec<AnnotationRecord>, String> {
+    state.list_annotations(&doc_hash)
 }
 
 #[tauri::command]
-pub fn upsert_annotation(annotation: serde_json::Value) -> Result<serde_json::Value, String> {
-    Ok(annotation)
+pub fn upsert_annotation(
+    state: State<'_, AppState>,
+    annotation: AnnotationRecord,
+) -> Result<AnnotationRecord, String> {
+    state.upsert_annotation(annotation)
 }
 
 #[tauri::command]
-pub fn delete_annotation(id: String) -> Result<String, String> {
-    Ok(id)
+pub fn delete_annotation(
+    state: State<'_, AppState>,
+    doc_hash: String,
+    id: String,
+) -> Result<String, String> {
+    state.delete_annotation(&doc_hash, &id)
 }
 
 #[tauri::command]
-pub fn list_pins(_doc_hash: String) -> Result<Vec<serde_json::Value>, String> {
-    Ok(Vec::new())
+pub fn list_pins(state: State<'_, AppState>, doc_hash: String) -> Result<Vec<PinRecord>, String> {
+    state.list_pins(&doc_hash)
 }
 
 #[tauri::command]
-pub fn upsert_pin(pin: serde_json::Value) -> Result<serde_json::Value, String> {
-    Ok(pin)
+pub fn upsert_pin(state: State<'_, AppState>, pin: PinRecord) -> Result<PinRecord, String> {
+    state.upsert_pin(pin)
 }
 
 #[tauri::command]
-pub fn delete_pin(id: String) -> Result<String, String> {
-    Ok(id)
+pub fn delete_pin(
+    state: State<'_, AppState>,
+    doc_hash: String,
+    id: String,
+) -> Result<String, String> {
+    state.delete_pin(&doc_hash, &id)
 }
 
 #[tauri::command]
-pub fn export_obsidian_markdown(doc_hash: String) -> Result<String, String> {
-    Ok(format!("---\ndoc_hash: {}\n---\n", doc_hash))
+pub fn export_obsidian_markdown(
+    state: State<'_, AppState>,
+    doc_hash: String,
+) -> Result<String, String> {
+    state.export_obsidian_markdown(&doc_hash)
 }
 
 #[tauri::command]
-pub fn search_library(query: String, notes_only: bool) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({
-        "query": query,
-        "notes_only": notes_only,
-        "hits": [],
-        "total_hits": 0,
-        "total_docs": 0,
-        "elapsed_ms": 0
-    }))
+pub fn search_library(
+    state: State<'_, AppState>,
+    query: String,
+    notes_only: bool,
+) -> Result<DetailedSearchResponse, String> {
+    state.search_library(&query, notes_only)
 }
 
 #[tauri::command]
-pub fn list_vault_docs() -> Result<Vec<serde_json::Value>, String> {
-    Ok(Vec::new())
+pub fn list_vault_docs(state: State<'_, AppState>) -> Result<Vec<DocumentSummaryDto>, String> {
+    state.list_vault_docs()
 }
 
 #[tauri::command]
-pub fn add_watched_folder(path: String, read_only: bool) -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({ "path": path, "read_only": read_only }))
+pub fn list_watched_folders(state: State<'_, AppState>) -> Result<Vec<WatchedFolderDto>, String> {
+    state.list_watched_folders()
 }
 
 #[tauri::command]
-pub fn remove_watched_folder(path: String) -> Result<String, String> {
-    Ok(path)
+pub fn add_watched_folder(
+    state: State<'_, AppState>,
+    path: String,
+    read_only: bool,
+) -> Result<WatchedFolderDto, String> {
+    state.add_watched_folder(&path, read_only)
 }
 
 #[tauri::command]
-pub fn list_model_packs() -> Result<Vec<ModelPackInfo>, String> {
-    Ok(vec![
-        ModelPackInfo {
-            id: "rt-doclayout".into(),
-            name: "RT-DocLayout / PP-DocLayoutV3".into(),
-            size_label: "33M".into(),
-            license: "Apache-2.0".into(),
-            role: "Layout & reading-order detection".into(),
-            installed: false,
-        },
-        ModelPackInfo {
-            id: "paddleocr-vl-1.8".into(),
-            name: "PaddleOCR-VL-1.8".into(),
-            size_label: "0.9B".into(),
-            license: "Apache-2.0".into(),
-            role: "Dense formula, table & CJK OCR".into(),
-            installed: false,
-        },
-        ModelPackInfo {
-            id: "glm-ocr".into(),
-            name: "GLM-OCR".into(),
-            size_label: "0.9B".into(),
-            license: "MIT".into(),
-            role: "Multilingual document vision OCR".into(),
-            installed: false,
-        },
-        ModelPackInfo {
-            id: "lightonocr-2".into(),
-            name: "LightOnOCR-2".into(),
-            size_label: "1B".into(),
-            license: "Apache-2.0".into(),
-            role: "End-to-end page-to-Markdown".into(),
-            installed: false,
-        },
-        ModelPackInfo {
-            id: "texo".into(),
-            name: "Texo".into(),
-            size_label: "20M".into(),
-            license: "Apache-2.0".into(),
-            role: "Fast cropped equation -> LaTeX".into(),
-            installed: false,
-        },
-    ])
+pub fn remove_watched_folder(state: State<'_, AppState>, path: String) -> Result<String, String> {
+    state.remove_watched_folder(&path)
+}
+
+#[tauri::command]
+pub fn list_model_packs(state: State<'_, AppState>) -> Result<Vec<ModelPackEntry>, String> {
+    Ok(state.list_model_packs())
 }
 
 #[tauri::command]
@@ -200,25 +177,21 @@ pub fn download_model_pack(pack_id: String) -> Result<serde_json::Value, String>
 }
 
 #[tauri::command]
-pub fn get_settings() -> Result<VelixSettingsDto, String> {
-    Ok(VelixSettingsDto {
-        theme: "light".into(),
-        auto_crop: true,
-        byok_endpoint: "https://api.openai.com/v1".into(),
-        byok_model: "gpt-4o-mini".into(),
-        byok_api_key: String::new(),
-        obsidian_export_dir: "~/Obsidian/Literature".into(),
-    })
+pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
+    state.get_settings()
 }
 
 #[tauri::command]
-pub fn save_settings(_settings: VelixSettingsDto) -> Result<(), String> {
-    Ok(())
+pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<(), String> {
+    state.save_settings(settings)
 }
 
 #[tauri::command]
-pub fn open_deep_link(uri: String) -> Result<serde_json::Value, String> {
-    let parsed = DeepLink::parse(&uri).map_err(|e| e.to_string())?;
+pub fn open_deep_link(
+    state: State<'_, AppState>,
+    uri: String,
+) -> Result<serde_json::Value, String> {
+    let parsed = state.parse_deep_link(&uri)?;
     Ok(serde_json::json!({
         "doc_hash": parsed.doc.as_str(),
         "page": parsed.page,

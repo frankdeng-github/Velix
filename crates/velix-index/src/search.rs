@@ -61,6 +61,59 @@ pub struct IndexDocument {
     pub body: String,
 }
 
+/// Enriched search hit returned by `TantivyBackend::search_detailed`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DetailedSearchHit {
+    pub doc_hash: DocHash,
+    pub title: String,
+    pub authors: String,
+    pub year: u64,
+    pub kind: String,
+    pub page_index: u32,
+    pub snippet: String,
+    pub score: f32,
+}
+
+/// Enriched search response envelope.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DetailedSearchResponse {
+    pub total_hits: usize,
+    pub hits: Vec<DetailedSearchHit>,
+    pub elapsed_ms: u64,
+}
+
+/// Quote-aware query tokenizer keeping `prefix:"quoted value"` together as a single token.
+pub fn split_query_tokens(input: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_quotes = false;
+
+    for c in input.chars() {
+        match c {
+            '"' => {
+                in_quotes = !in_quotes;
+                current.push(c);
+            }
+            c if c.is_whitespace() && !in_quotes => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn strip_enclosing_quotes(s: &str) -> &str {
+    s.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(s)
+}
+
 /// Hybrid search backend abstraction allowing future visual-patch reranking.
 pub trait HybridSearchBackend {
     fn search(&self, query: &SearchQuery) -> SearchResult<SearchResponse>;
@@ -213,8 +266,9 @@ impl TantivyBackend {
         }
 
         let mut free_terms = Vec::new();
-        for token in raw.query.split_whitespace() {
+        for token in split_query_tokens(&raw.query) {
             if let Some(author) = token.strip_prefix("author:") {
+                let author = strip_enclosing_quotes(author);
                 for t in self.tokenize_terms(author) {
                     clauses.push((
                         Occur::Must,
@@ -225,6 +279,7 @@ impl TantivyBackend {
                     ));
                 }
             } else if let Some(year_spec) = token.strip_prefix("year:") {
+                let year_spec = strip_enclosing_quotes(year_spec);
                 if let Some((start_s, end_s)) = year_spec.split_once("..") {
                     if let (Ok(start), Ok(end)) = (start_s.parse::<u64>(), end_s.parse::<u64>()) {
                         clauses.push((
@@ -290,18 +345,18 @@ impl TantivyBackend {
             Box::new(BooleanQuery::new(clauses))
         }
     }
-}
-
-impl HybridSearchBackend for TantivyBackend {
-    fn search(&self, query: &SearchQuery) -> SearchResult<SearchResponse> {
+    /// Executes a search returning enriched metadata hits for UI display.
+    pub fn search_detailed(&self, query: &SearchQuery) -> SearchResult<DetailedSearchResponse> {
         let start = Instant::now();
         let reader = self.index.reader()?;
         let searcher = reader.searcher();
 
-        let doc_prefix: Option<String> = query
-            .query
-            .split_whitespace()
-            .find_map(|t| t.strip_prefix("doc:").map(|s| s.to_string()));
+        let doc_prefix: Option<String> = split_query_tokens(&query.query)
+            .into_iter()
+            .find_map(|t| {
+                t.strip_prefix("doc:")
+                    .map(|s| strip_enclosing_quotes(s).to_string())
+            });
 
         let built = self.build_query(query);
         let limit = query.limit.max(1);
@@ -324,17 +379,39 @@ impl HybridSearchBackend for TantivyBackend {
                     continue;
                 }
             }
+            let title = doc
+                .get_first(self.f_title)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let authors = doc
+                .get_first(self.f_authors)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let year = doc
+                .get_first(self.f_year)
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let kind = doc
+                .get_first(self.f_kind)
+                .and_then(|v| v.as_str())
+                .unwrap_or("text")
+                .to_string();
             let page_index = doc
                 .get_first(self.f_page)
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0) as u32;
             let snippet = snippet_gen.snippet_from_doc(&doc).to_html();
-            hits.push(SearchHit {
+            hits.push(DetailedSearchHit {
                 doc_hash: DocHash(doc_hash_str),
+                title,
+                authors,
+                year,
+                kind,
                 page_index,
                 snippet,
                 score,
-                rects: Vec::new(),
             });
         }
 
@@ -345,10 +422,31 @@ impl HybridSearchBackend for TantivyBackend {
             .take(limit)
             .collect::<Vec<_>>();
 
-        Ok(SearchResponse {
+        Ok(DetailedSearchResponse {
             total_hits,
             hits: paged,
             elapsed_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+}
+
+impl HybridSearchBackend for TantivyBackend {
+    fn search(&self, query: &SearchQuery) -> SearchResult<SearchResponse> {
+        let detailed = self.search_detailed(query)?;
+        Ok(SearchResponse {
+            total_hits: detailed.total_hits,
+            hits: detailed
+                .hits
+                .into_iter()
+                .map(|h| SearchHit {
+                    doc_hash: h.doc_hash,
+                    page_index: h.page_index,
+                    snippet: h.snippet,
+                    score: h.score,
+                    rects: Vec::new(),
+                })
+                .collect(),
+            elapsed_ms: detailed.elapsed_ms,
         })
     }
 }
@@ -481,5 +579,72 @@ mod tests {
             })
             .unwrap();
         assert_eq!(bad.total_hits, 0);
+    }
+
+    #[test]
+    fn quoted_multi_word_author_and_cjk_search_detailed() {
+        let backend = TantivyBackend::open_in_memory().unwrap();
+        let mut writer = backend.writer().unwrap();
+
+        let h_en = DocHash("7d4c00001111".into());
+        let h_zh = DocHash("9a2b00002222".into());
+
+        backend
+            .add_document(
+                &mut writer,
+                &IndexDocument {
+                    doc_hash: h_en.clone(),
+                    title: "FlashAttention-2 Notes".into(),
+                    authors: "Tri Dao".into(),
+                    year: 2024,
+                    page: 3,
+                    kind: IndexKind::Note,
+                    body: "Flash Attention tiling reduces HBM traffic.".into(),
+                },
+            )
+            .unwrap();
+
+        backend
+            .add_document(
+                &mut writer,
+                &IndexDocument {
+                    doc_hash: h_zh.clone(),
+                    title: "显存优化笔记".into(),
+                    authors: "陈明远".into(),
+                    year: 2025,
+                    page: 1,
+                    kind: IndexKind::Text,
+                    body: "通过显存分块降低注意力计算带宽瓶颈。".into(),
+                },
+            )
+            .unwrap();
+        writer.commit().unwrap();
+
+        let en_res = backend
+            .search_detailed(&SearchQuery {
+                query: "author:\"Tri Dao\" year:2023..2026 notes:only flash".into(),
+                doc_hash: None,
+                limit: 10,
+                offset: 0,
+            })
+            .unwrap();
+        assert_eq!(en_res.total_hits, 1);
+        assert_eq!(en_res.hits[0].doc_hash, h_en);
+        assert_eq!(en_res.hits[0].title, "FlashAttention-2 Notes");
+        assert_eq!(en_res.hits[0].authors, "Tri Dao");
+        assert_eq!(en_res.hits[0].year, 2024);
+        assert_eq!(en_res.hits[0].kind, "note");
+
+        let zh_res = backend
+            .search_detailed(&SearchQuery {
+                query: "author:\"陈明远\" 显存分块".into(),
+                doc_hash: None,
+                limit: 10,
+                offset: 0,
+            })
+            .unwrap();
+        assert_eq!(zh_res.total_hits, 1);
+        assert_eq!(zh_res.hits[0].doc_hash, h_zh);
+        assert_eq!(zh_res.hits[0].title, "显存优化笔记");
     }
 }

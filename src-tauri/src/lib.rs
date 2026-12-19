@@ -1,10 +1,15 @@
 pub mod commands;
+pub mod state;
 
+use state::AppState;
 use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let app_state = AppState::from_env().expect("failed to initialize Velix AppState");
+
     tauri::Builder::default()
+        .manage(app_state)
         .register_uri_scheme_protocol("velix", |_ctx, request| {
             let uri = request.uri().to_string();
             let body = format!(r#"{{"deep_link":"{}"}}"#, uri.replace('"', "\\\""));
@@ -18,6 +23,7 @@ pub fn run() {
             commands::open_pdf,
             commands::get_doc_info,
             commands::get_page_tile,
+            commands::render_region_preview,
             commands::get_page_text_layout,
             commands::probe_page_route,
             commands::extract_region_markdown,
@@ -30,6 +36,7 @@ pub fn run() {
             commands::export_obsidian_markdown,
             commands::search_library,
             commands::list_vault_docs,
+            commands::list_watched_folders,
             commands::add_watched_folder,
             commands::remove_watched_folder,
             commands::list_model_packs,

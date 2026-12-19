@@ -292,7 +292,7 @@ pub fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>> 
 /// Dynamic wrapper around PDFium C API. Strictly owned by the single actor thread.
 struct PdfiumFfi {
     _lib: Library,
-    init: unsafe extern "C" fn(),
+    _init: unsafe extern "C" fn(),
     destroy: unsafe extern "C" fn(),
     load_document: unsafe extern "C" fn(*const c_char, *const c_char) -> FpdfDocument,
     get_last_error: unsafe extern "C" fn() -> c_ulong,
@@ -428,7 +428,7 @@ impl PdfiumFfi {
 
         Ok(Self {
             _lib: lib,
-            init,
+            _init: init,
             destroy,
             load_document,
             get_last_error,

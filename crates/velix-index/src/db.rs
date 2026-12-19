@@ -172,6 +172,49 @@ impl IndexDb {
         Ok(())
     }
 
+    pub fn list_watched_folders(&self) -> DbResult<Vec<(String, bool)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT path, read_only FROM watched_folders ORDER BY added_at_ms ASC")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)? != 0))
+        })?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Into::into)
+    }
+
+    pub fn remove_watched_folder(&self, path: &str) -> DbResult<usize> {
+        let changed = self
+            .conn
+            .execute("DELETE FROM watched_folders WHERE path = ?1", params![path])?;
+        Ok(changed)
+    }
+
+    pub fn delete_annotation_projection(&self, id: &str) -> DbResult<usize> {
+        let changed = self
+            .conn
+            .execute("DELETE FROM annotations_projection WHERE id = ?1", params![id])?;
+        Ok(changed)
+    }
+
+    pub fn count_bad_cmap_pages(&self, doc_hash: &DocHash) -> DbResult<u32> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM page_routes WHERE doc_hash = ?1 AND route_class = 'bad_cmap'",
+            params![doc_hash.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(count as u32)
+    }
+
+    pub fn count_annotations_for_doc(&self, doc_hash: &DocHash) -> DbResult<u32> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM annotations_projection WHERE doc_hash = ?1",
+            params![doc_hash.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(count as u32)
+    }
+
     pub fn upsert_page_route(&self, doc_hash: &DocHash, metrics: &PageProbeMetrics) -> DbResult<()> {
         let route_str = route_class_to_str(metrics.route_class);
         self.conn.execute(
