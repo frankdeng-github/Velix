@@ -3,7 +3,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { toast } from 'sonner';
 import { createDesktopShortcut } from '../lib/tauriBridge';
-import type { ModelPack, ThemeMode, VelixSettings } from '../types/velix';
+import { formatModelPackRole, useI18n } from '../lib/i18n';
+import type { LanguageMode, ModelPack, ThemeMode, VelixSettings } from '../types/velix';
 
 interface SettingsModalProps {
   open: boolean;
@@ -22,6 +23,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateSettings,
   onDownloadPack,
 }) => {
+  const { locale, t } = useI18n();
+  const languageOptions: { value: LanguageMode; label: string }[] = [
+    { value: 'zh-CN', label: '简体中文' },
+    { value: 'zh-en', label: '中英双语' },
+    { value: 'en', label: 'English' },
+  ];
   const themeOptions: { value: ThemeMode; label: string }[] = [
     { value: 'light', label: 'Light (Andean Overcast)' },
     { value: 'dark', label: 'Dark (Rain Dusk)' },
@@ -48,7 +55,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             style={{ borderBottom: '1px solid var(--border-grout)' }}
           >
             <Dialog.Title className="font-display text-base font-bold tracking-wide">
-              SETTINGS &amp; MODEL PACKS
+              {t('settings.title')}
             </Dialog.Title>
             <Dialog.Close asChild>
               <button
@@ -62,13 +69,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="space-y-5 p-5 text-xs">
+            {/* Language */}
+            <section>
+              <h3
+                className="font-display mb-2 text-xs font-semibold tracking-wider"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {t('settings.language')}
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {languageOptions.map((opt) => {
+                  const active = settings.language === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ ...settings, language: opt.value })}
+                      className="velix-btn cursor-pointer px-3 py-2 text-left text-xs font-medium"
+                      style={{
+                        border: active
+                          ? '1px solid var(--accent-primary)'
+                          : '1px solid var(--border-grout)',
+                        backgroundColor: active
+                          ? 'var(--accent-primary)'
+                          : 'var(--bg-canvas)',
+                        color: active ? 'var(--accent-primary-fg)' : 'var(--text-primary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Theme */}
             <section>
               <h3
                 className="font-display mb-2 text-xs font-semibold tracking-wider"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                APPEARANCE
+                {t('settings.appearance')}
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {themeOptions.map((opt) => {
@@ -228,7 +269,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                        {pack.role}
+                        {formatModelPackRole(pack.id, pack.role, locale)}
                       </div>
                     </div>
                     <button
@@ -246,7 +287,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         border: '1px solid var(--border-grout)',
                       }}
                     >
-                      {pack.installed ? 'Installed' : 'Download'}
+                      {pack.installed ? t('settings.installed') : t('settings.download')}
                     </button>
                   </div>
                 ))}

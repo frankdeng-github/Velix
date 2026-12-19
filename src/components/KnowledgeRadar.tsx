@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
+import { useI18n } from '../lib/i18n';
 import type { SearchHit, SearchResponse } from '../types/velix';
 
 interface KnowledgeRadarProps {
@@ -22,6 +23,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
   onSearch,
   initialResponse,
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState('flash attention SRAM 显存分块');
   const [notesOnly, setNotesOnly] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -122,7 +124,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search PDFs, formulas, notes (EN + 中文)..."
+            placeholder={t('radar.placeholder')}
             className="w-full bg-transparent text-sm outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -297,10 +299,7 @@ export const KnowledgeRadar: React.FC<KnowledgeRadarProps> = ({
             color: 'var(--text-secondary)',
           }}
         >
-          <span>↵ Jump</span>
-          <span>⇧↵ Copy deep link</span>
-          <span>Tab Notes only</span>
-          <span>Esc Close</span>
+          <span>{t('radar.shortcuts')}</span>
         </div>
       </div>
     </div>

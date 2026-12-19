@@ -14,6 +14,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { LANGUAGE_BADGE, nextLanguage, useI18n } from '../lib/i18n';
 import type {
   AnnotationRecord,
   DocumentMeta,
@@ -73,6 +74,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
   onOpenPdfPath,
   onPinRegion,
 }) => {
+  const { locale, t, onChangeLocale } = useI18n();
   const [zoom, setZoom] = useState(135);
   const [boxSelectActive, setBoxSelectActive] = useState(true);
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -157,9 +159,22 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
             className="velix-btn cursor-pointer px-1 py-0.5 text-xs"
             style={{ color: 'var(--text-primary)' }}
           >
-            Open PDF
+            {t('nav.openPdf')}
           </button>
           <span style={{ color: 'var(--border-grout)' }}>|</span>
+          <button
+            type="button"
+            data-testid="lang-toggle"
+            onClick={() => onChangeLocale?.(nextLanguage(locale))}
+            className="velix-btn cursor-pointer px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+            style={{
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+            aria-label="Toggle language"
+          >
+            {LANGUAGE_BADGE[locale]}
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -560,7 +575,7 @@ export const ReaderWorkbench: React.FC<ReaderWorkbenchProps> = ({
                 }}
               >
                 <Pin className="h-3 w-3" aria-hidden="true" />
-                Pin Region
+                {t('reader.pinRegion')}
               </button>
               <button
                 type="button"

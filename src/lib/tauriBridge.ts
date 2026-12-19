@@ -198,6 +198,7 @@ export const SAMPLE_ANNOTATIONS: AnnotationRecord[] = [
 
 export const DEFAULT_SETTINGS: VelixSettings = {
   theme: 'light',
+  language: 'zh-CN',
   auto_crop: true,
   byok_endpoint: 'https://api.openai.com/v1',
   byok_model: 'gpt-4o-mini',
@@ -381,6 +382,7 @@ export interface RawRustSearchHit {
 
 export interface RawRustSettings {
   theme: string;
+  language?: string | null;
   auto_crop_default: boolean;
   byok_endpoint?: string | null;
   byok_model?: string | null;
@@ -418,8 +420,13 @@ export function normalizeSettingsFromRust(raw: RawRustSettings): VelixSettings {
       : raw.theme === 'optical'
         ? 'optical'
         : 'dark';
+  const language: VelixSettings['language'] =
+    raw.language === 'zh-en' || raw.language === 'en' || raw.language === 'zh-CN'
+      ? raw.language
+      : 'zh-CN';
   return {
     theme,
+    language,
     auto_crop: raw.auto_crop_default,
     byok_endpoint: raw.byok_endpoint ?? DEFAULT_SETTINGS.byok_endpoint,
     byok_model: raw.byok_model ?? DEFAULT_SETTINGS.byok_model,
@@ -431,6 +438,7 @@ export function normalizeSettingsFromRust(raw: RawRustSettings): VelixSettings {
 export function serializeSettingsForRust(settings: VelixSettings): RawRustSettings {
   return {
     theme: settings.theme === 'light' ? 'paper' : settings.theme,
+    language: settings.language,
     auto_crop_default: settings.auto_crop,
     byok_endpoint: settings.byok_endpoint || null,
     byok_model: settings.byok_model || null,
