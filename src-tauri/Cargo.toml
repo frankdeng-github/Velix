@@ -25,4 +25,9 @@ velix-index = { path = "../crates/velix-index" }
 [dev-dependencies]
 tempfile = "3"
 
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
+
 [workspace]

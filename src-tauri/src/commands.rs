@@ -15,8 +15,8 @@ pub fn open_pdf(state: State<'_, AppState>, path: String) -> Result<DocumentSumm
 
 #[tauri::command]
 pub fn get_doc_info(state: State<'_, AppState>, doc_hash: String) -> Result<serde_json::Value, String> {
-    let info = state.pdf.open_document(&doc_hash, Path::new(&doc_hash)).ok();
-    Ok(serde_json::json!({ "doc_hash": doc_hash, "info": info }))
+    let info = state.get_doc_info(&doc_hash)?;
+    serde_json::to_value(info).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -26,9 +26,10 @@ pub fn get_page_tile(
     page: u32,
     width: u32,
     height: u32,
+    auto_crop: Option<bool>,
 ) -> Result<Response, String> {
     let page_index = page.saturating_sub(1);
-    let bytes = state.render_tile_bytes(&doc_hash, page_index, width, height)?;
+    let bytes = state.render_tile_bytes(&doc_hash, page_index, width, height, auto_crop)?;
     Ok(Response::new(bytes))
 }
 

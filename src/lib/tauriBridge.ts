@@ -346,15 +346,114 @@ export async function openPdf(path: string): Promise<DocumentMeta> {
   };
 }
 
+export interface RawRustSearchHit {
+  doc_hash: string;
+  title: string;
+  authors: string | string[];
+  year: number;
+  page_index: number;
+  kind: 'text' | 'note' | 'formula' | 'table';
+  snippet: string;
+  score: number;
+}
+
+export interface RawRustSettings {
+  theme: string;
+  auto_crop_default: boolean;
+  byok_endpoint?: string | null;
+  byok_model?: string | null;
+  byok_api_key?: string | null;
+  obsidian_export_folder?: string | null;
+}
+
+export function normalizeSearchHit(raw: RawRustSearchHit) {
+  const authors = Array.isArray(raw.authors)
+    ? raw.authors
+    : raw.authors
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  const page = raw.page_index + 1;
+  const short_hash = `b3:${raw.doc_hash.slice(0, 6)}`;
+  return {
+    doc_hash: raw.doc_hash,
+    short_hash,
+    title: raw.title,
+    authors,
+    year: raw.year,
+    page,
+    kind: raw.kind,
+    snippet: raw.snippet,
+    deep_link: `velix://open?doc=${short_hash}&page=${page}`,
+    score: raw.score,
+  };
+}
+
+export function normalizeSettingsFromRust(raw: RawRustSettings): VelixSettings {
+  const theme =
+    raw.theme === 'paper' || raw.theme === 'light'
+      ? 'light'
+      : raw.theme === 'optical'
+        ? 'optical'
+        : 'dark';
+  return {
+    theme,
+    auto_crop: raw.auto_crop_default,
+    byok_endpoint: raw.byok_endpoint ?? DEFAULT_SETTINGS.byok_endpoint,
+    byok_model: raw.byok_model ?? DEFAULT_SETTINGS.byok_model,
+    byok_api_key: raw.byok_api_key ?? '',
+    obsidian_export_dir: raw.obsidian_export_folder ?? DEFAULT_SETTINGS.obsidian_export_dir,
+  };
+}
+
+export function serializeSettingsForRust(settings: VelixSettings): RawRustSettings {
+  return {
+    theme: settings.theme === 'light' ? 'paper' : settings.theme,
+    auto_crop_default: settings.auto_crop,
+    byok_endpoint: settings.byok_endpoint || null,
+    byok_model: settings.byok_model || null,
+    byok_api_key: settings.byok_api_key || null,
+    obsidian_export_folder: settings.obsidian_export_dir || null,
+  };
+}
+
 export async function getPageTile(
   docHash: string,
   page: number,
   width: number,
-  height: number
-): Promise<ArrayBuffer | null> {
+  height: number,
+  autoCrop = false
+): Promise<ArrayBuffer | Uint8Array | number[] | null> {
   if (!isTauriEnv()) return null;
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<ArrayBuffer>('get_page_tile', { docHash, page, width, height });
+  return invoke<ArrayBuffer | Uint8Array | number[]>('get_page_tile', {
+    docHash,
+    page,
+    width,
+    height,
+    autoCrop,
+  });
+}
+
+export async function renderRegionPreview(
+  docHash: string,
+  page: number,
+  rect: { x: number; y: number; width: number; height: number },
+  maxDim = 512
+): Promise<Uint8Array | null> {
+  if (!isTauriEnv()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  const raw = await invoke<ArrayBuffer | Uint8Array | number[]>('render_region_preview', {
+    docHash,
+    page,
+    rect,
+    maxDim,
+  });
+  return raw instanceof Uint8Array
+    ? raw
+    : raw instanceof ArrayBuffer
+      ? new Uint8Array(raw)
+      : new Uint8Array(raw);
 }
 
 export async function addWatchedFolder(
