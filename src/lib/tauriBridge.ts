@@ -198,6 +198,11 @@ export const SAMPLE_ANNOTATIONS: AnnotationRecord[] = [
   },
 ];
 
+export const DEFAULT_UPDATE_ENDPOINT =
+  'https://api.github.com/repos/frankdeng-github/Velix/releases/latest';
+const LEGACY_FORGEJO_ENDPOINT =
+  'http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest';
+
 export const DEFAULT_SETTINGS: VelixSettings = {
   theme: 'light',
   language: 'zh-CN',
@@ -207,7 +212,7 @@ export const DEFAULT_SETTINGS: VelixSettings = {
   byok_api_key: '',
   obsidian_export_dir: '~/Obsidian/Literature',
   auto_check_updates: true,
-  update_endpoint: 'http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest',
+  update_endpoint: DEFAULT_UPDATE_ENDPOINT,
   skipped_version: null,
 };
 
@@ -553,7 +558,10 @@ export function normalizeSettingsFromRust(raw: RawRustSettings): VelixSettings {
     byok_api_key: raw.byok_api_key ?? '',
     obsidian_export_dir: raw.obsidian_export_folder ?? DEFAULT_SETTINGS.obsidian_export_dir,
     auto_check_updates: raw.auto_check_updates ?? DEFAULT_SETTINGS.auto_check_updates,
-    update_endpoint: raw.update_endpoint ?? DEFAULT_SETTINGS.update_endpoint,
+    update_endpoint:
+      !raw.update_endpoint || raw.update_endpoint.trim() === LEGACY_FORGEJO_ENDPOINT
+        ? DEFAULT_UPDATE_ENDPOINT
+        : raw.update_endpoint,
     skipped_version: raw.skipped_version ?? null,
   };
 }

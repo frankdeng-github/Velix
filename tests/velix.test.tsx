@@ -597,4 +597,24 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(formatModelPackRole('rt-doclayout-v3', '', 'zh-CN')).toBe('版面与阅读顺序检测');
     expect(formatUpdateError('HTTP status code 403', 'zh-CN')).toContain('403');
   });
+
+  it('defaults update_endpoint to GitHub Releases and migrates legacy loopback URL', () => {
+    expect(DEFAULT_SETTINGS.update_endpoint).toBe(
+      'https://api.github.com/repos/frankdeng-github/Velix/releases/latest'
+    );
+    const migrated = normalizeSettingsFromRust({
+      theme: 'paper',
+      auto_crop_default: true,
+      update_endpoint: 'http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest',
+    });
+    expect(migrated.update_endpoint).toBe(
+      'https://api.github.com/repos/frankdeng-github/Velix/releases/latest'
+    );
+    const custom = normalizeSettingsFromRust({
+      theme: 'paper',
+      auto_crop_default: true,
+      update_endpoint: 'file:///custom/latest.json',
+    });
+    expect(custom.update_endpoint).toBe('file:///custom/latest.json');
+  });
 });
