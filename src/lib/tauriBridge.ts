@@ -509,3 +509,26 @@ export async function createDesktopShortcut(): Promise<string> {
   }
   return '~/Desktop/Velix.desktop';
 }
+
+export async function pickPdfFile(): Promise<string | null> {
+  if (!isTauriEnv()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function pickFolder(): Promise<string | null> {
+  if (!isTauriEnv()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const selected = await open({ multiple: false, directory: true });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function getStartupPdfPath(): Promise<string | null> {
+  if (!isTauriEnv()) return null;
+  return invokeTauri<string | null>('get_startup_pdf_path');
+}

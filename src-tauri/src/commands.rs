@@ -9,6 +9,11 @@ use velix_pdf::ModelPackEntry;
 use crate::state::{AppState, DocumentSummaryDto, WatchedFolderDto};
 
 #[tauri::command]
+pub fn get_startup_pdf_path(state: State<'_, AppState>) -> Option<String> {
+    state.take_startup_pdf()
+}
+
+#[tauri::command]
 pub fn open_pdf(state: State<'_, AppState>, path: String) -> Result<DocumentSummaryDto, String> {
     state.open_pdf(Path::new(&path))
 }

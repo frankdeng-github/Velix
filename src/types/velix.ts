@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark' | 'optical';
 export type LanguageMode = 'zh-CN' | 'zh-en' | 'en';
-export type ViewMode = 'reader' | 'vault';
+export type ViewMode = 'welcome' | 'reader' | 'vault';
 
 export type PageRouteClass =
   | 'CleanNative'

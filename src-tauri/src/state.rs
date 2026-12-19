@@ -59,6 +59,7 @@ pub struct AppState {
     pub search: Mutex<TantivyBackend>,
     pub settings: Mutex<SettingsStore>,
     pub open_paths: Mutex<HashMap<String, PathBuf>>,
+    pub startup_pdf: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -88,7 +89,18 @@ impl AppState {
             search: Mutex::new(search),
             settings: Mutex::new(settings),
             open_paths: Mutex::new(HashMap::new()),
+            startup_pdf: Mutex::new(None),
         })
+    }
+
+    pub fn set_startup_pdf(&self, path: Option<String>) {
+        if let Ok(mut slot) = self.startup_pdf.lock() {
+            *slot = path;
+        }
+    }
+
+    pub fn take_startup_pdf(&self) -> Option<String> {
+        self.startup_pdf.lock().ok().and_then(|mut s| s.take())
     }
 
     pub fn from_env() -> Result<Self, String> {

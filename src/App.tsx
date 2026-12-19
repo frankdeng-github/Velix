@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Toaster, toast } from 'sonner';
+import { WelcomeStage } from './components/WelcomeStage';
 import { ReaderWorkbench } from './components/ReaderWorkbench';
 import { KnowledgeRadar } from './components/KnowledgeRadar';
 import { VaultView } from './components/VaultView';
 import { SettingsModal } from './components/SettingsModal';
+import { HelpModal } from './components/HelpModal';
 import { I18nProvider } from './lib/i18n';
 import {
   DEFAULT_SETTINGS,
@@ -16,9 +18,13 @@ import {
   addWatchedFolder,
   downloadModelPack,
   getSettings,
+  getStartupPdfPath,
+  isTauriEnv,
   listModelPacks,
   listVaultDocs,
   openPdf,
+  pickFolder,
+  pickPdfFile,
   saveSettings,
   searchLibrary,
 } from './lib/tauriBridge';
@@ -35,39 +41,75 @@ import type {
 } from './types/velix';
 
 export const App: React.FC = () => {
-  const [view, setView] = useState<ViewMode>('reader');
-  const [docs, setDocs] = useState<DocumentMeta[]>(SAMPLE_DOCS);
-  const [activeDocHash, setActiveDocHash] = useState<string>(SAMPLE_DOCS[0].doc_hash);
-  const [page, setPage] = useState<number>(7);
-  const [annotations, setAnnotations] = useState<AnnotationRecord[]>(SAMPLE_ANNOTATIONS);
-  const [pin, setPin] = useState<PinRecord | null>(SAMPLE_PIN);
+  const [view, setView] = useState<ViewMode>('welcome');
+  const [docs, setDocs] = useState<DocumentMeta[]>([]);
+  const [activeDocHash, setActiveDocHash] = useState<string>('');
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [page, setPage] = useState<number>(1);
+  const [annotations, setAnnotations] = useState<AnnotationRecord[]>([]);
+  const [pin, setPin] = useState<PinRecord | null>(null);
   const [extraction] = useState<ExtractionResult>(SAMPLE_EXTRACTION);
-  const [watchedFolders, setWatchedFolders] = useState<WatchedFolder[]>(SAMPLE_WATCHED_FOLDERS);
+  const [watchedFolders, setWatchedFolders] = useState<WatchedFolder[]>([]);
   const [modelPacks, setModelPacks] = useState<ModelPack[]>(SAMPLE_MODEL_PACKS);
   const [settings, setSettings] = useState<VelixSettings>(DEFAULT_SETTINGS);
   const [radarOpen, setRadarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
-  const activeDoc = docs.find((d) => d.doc_hash === activeDocHash) ?? docs[0];
+  const activeDoc =
+    docs.find((d) => d.doc_hash === activeDocHash) ?? docs[0] ?? SAMPLE_DOCS[0];
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
 
-  useEffect(() => {
-    listVaultDocs().then((loaded) => {
-      if (loaded.length > 0) setDocs(loaded);
-    }).catch(() => {});
-    listModelPacks().then(setModelPacks).catch(() => {});
-    getSettings().then(setSettings).catch(() => {});
+  const handleOpenPdfPath = useCallback(async (path: string) => {
+    try {
+      const opened = await openPdf(path);
+      setIsDemoMode(false);
+      setDocs((prev) =>
+        prev.some((d) => d.doc_hash === opened.doc_hash) ? prev : [opened, ...prev]
+      );
+      setActiveDocHash(opened.doc_hash);
+      setPage(1);
+      setView('reader');
+      toast.success(`已打开 ${opened.title}`);
+    } catch {
+      toast.error('打开 PDF 失败');
+    }
   }, []);
 
-  // Global ⌘K / Ctrl+K shortcut for instant Knowledge Radar
+  useEffect(() => {
+    listVaultDocs()
+      .then((loaded) => {
+        if (isTauriEnv() || loaded.length > 0) {
+          setDocs(isTauriEnv() ? loaded : []);
+        }
+      })
+      .catch(() => {});
+    listModelPacks().then(setModelPacks).catch(() => {});
+    getSettings().then(setSettings).catch(() => {});
+    if (isTauriEnv()) {
+      getStartupPdfPath()
+        .then((startupPath) => {
+          if (startupPath) void handleOpenPdfPath(startupPath);
+        })
+        .catch(() => {});
+    }
+  }, [handleOpenPdfPath]);
+
+  // Global keyboard shortcuts (Ctrl+K / ⌘K search, ? help)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setRadarOpen((prev) => !prev);
+      } else if (
+        e.key === '?' &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+      ) {
+        e.preventDefault();
+        setHelpOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -85,8 +127,50 @@ export const App: React.FC = () => {
       setModelPacks((prev) => prev.map((p) => (p.id === packId ? updated : p)));
       toast.success(`${updated.name} ready`);
     } catch {
-      toast.error('Failed to download model pack');
+      toast.error('下载模型包失败');
     }
+  }, []);
+
+  const handleAddWatchedFolder = useCallback(async (path?: string, readOnly = false) => {
+    const target = path ?? (await pickFolder());
+    if (!target) return;
+    try {
+      const folder = await addWatchedFolder(target, readOnly);
+      setWatchedFolders((prev) => [...prev, folder]);
+      const refreshed = await listVaultDocs().catch(() => []);
+      if (refreshed.length > 0) setDocs(refreshed);
+      toast.success(`已监视 ${folder.path}`);
+    } catch {
+      toast.error('添加监视文件夹失败');
+    }
+  }, []);
+
+  const handlePickAndOpenPdf = useCallback(async () => {
+    const picked = await pickPdfFile();
+    if (picked) {
+      await handleOpenPdfPath(picked);
+    } else if (!isTauriEnv()) {
+      toast.info('桌面端支持系统文件选择器，此处可点击下方“体验示例论文”');
+    }
+  }, [handleOpenPdfPath]);
+
+  const handleTryDemo = useCallback(() => {
+    setIsDemoMode(true);
+    setDocs(SAMPLE_DOCS);
+    setAnnotations(SAMPLE_ANNOTATIONS);
+    setWatchedFolders(SAMPLE_WATCHED_FOLDERS);
+    setPin(SAMPLE_PIN);
+    setActiveDocHash(SAMPLE_DOCS[0].doc_hash);
+    setPage(7);
+    setView('reader');
+  }, []);
+
+  const handleToggleAutoCrop = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, auto_crop: !prev.auto_crop };
+      saveSettings(next).catch(() => {});
+      return next;
+    });
   }, []);
 
   const handleSaveToNotes = useCallback(
@@ -103,51 +187,10 @@ export const App: React.FC = () => {
         updated_at: new Date().toISOString(),
       };
       setAnnotations((prev) => [next, ...prev]);
-      toast.success('Saved to Loro CRDT notes');
+      toast.success('已保存到笔记');
     },
     [activeDoc.doc_hash, page]
   );
-
-  const handleRadarJump = useCallback((hit: SearchHit) => {
-    setActiveDocHash(hit.doc_hash);
-    setPage(hit.page);
-    setView('reader');
-  }, []);
-
-  const handleAddWatchedFolder = useCallback(async (path?: string, readOnly = false) => {
-    if (!path) {
-      toast.info('Use desktop file picker in Tauri to add a watched folder');
-      return;
-    }
-    try {
-      const folder = await addWatchedFolder(path, readOnly);
-      setWatchedFolders((prev) => [...prev, folder]);
-      toast.success(`Watching ${folder.path}`);
-    } catch {
-      toast.error('Failed to add watched folder');
-    }
-  }, []);
-
-  const handleOpenPdfPath = useCallback(async (path: string) => {
-    try {
-      const opened = await openPdf(path);
-      setDocs((prev) => (prev.some((d) => d.doc_hash === opened.doc_hash) ? prev : [opened, ...prev]));
-      setActiveDocHash(opened.doc_hash);
-      setPage(1);
-      setView('reader');
-      toast.success(`Opened ${opened.title}`);
-    } catch {
-      toast.error('Failed to open PDF');
-    }
-  }, []);
-
-  const handleToggleAutoCrop = useCallback(() => {
-    setSettings((prev) => {
-      const next = { ...prev, auto_crop: !prev.auto_crop };
-      saveSettings(next).catch(() => {});
-      return next;
-    });
-  }, []);
 
   const handlePinRegion = useCallback(() => {
     setPin({
@@ -158,19 +201,41 @@ export const App: React.FC = () => {
       rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
       deep_link: extraction.deep_link,
     });
-    toast.success(`Pinned region from p.${String(page).padStart(2, '0')}`);
+    toast.success(`已钉住 p.${String(page).padStart(2, '0')} 区域`);
   }, [activeDoc.doc_hash, extraction.deep_link, page]);
+
+  const handleRadarJump = useCallback((hit: SearchHit) => {
+    setActiveDocHash(hit.doc_hash);
+    setPage(hit.page);
+    setView('reader');
+  }, []);
 
   return (
     <I18nProvider
       locale={settings.language}
       onChangeLocale={(language) => handleUpdateSettings({ ...settings, language })}
     >
-      {view === 'reader' && activeDoc ? (
+      {view === 'welcome' ? (
+        <WelcomeStage
+          recentDocs={docs}
+          onPickPdf={() => void handlePickAndOpenPdf()}
+          onPickFolder={() => void handleAddWatchedFolder()}
+          onOpenRecent={(doc) => {
+            setActiveDocHash(doc.doc_hash);
+            setPage(1);
+            setView('reader');
+          }}
+          onOpenVault={() => setView('vault')}
+          onOpenRadar={() => setRadarOpen(true)}
+          onOpenHelp={() => setHelpOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onTryDemo={handleTryDemo}
+        />
+      ) : view === 'reader' ? (
         <ReaderWorkbench
           doc={activeDoc}
           page={page}
-          totalDocs={1482}
+          totalDocs={isDemoMode ? 1482 : docs.length}
           annotations={annotations}
           pin={pin}
           extraction={extraction}
@@ -184,7 +249,7 @@ export const App: React.FC = () => {
           onUnpin={() => setPin(null)}
           onTogglePin={() => setPin((p) => (p ? null : SAMPLE_PIN))}
           onToggleAutoCrop={handleToggleAutoCrop}
-          onOpenPdfPath={handleOpenPdfPath}
+          onOpenPdfPath={(p) => void handleOpenPdfPath(p)}
           onPinRegion={handlePinRegion}
         />
       ) : (
@@ -201,8 +266,8 @@ export const App: React.FC = () => {
           }}
           onOpenRadar={() => setRadarOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
-          onAddWatchedFolder={handleAddWatchedFolder}
-          onOpenPdfPath={handleOpenPdfPath}
+          onAddWatchedFolder={(p, ro) => void handleAddWatchedFolder(p, ro)}
+          onOpenPdfPath={(p) => void handleOpenPdfPath(p)}
         />
       )}
 
@@ -221,6 +286,8 @@ export const App: React.FC = () => {
         onUpdateSettings={handleUpdateSettings}
         onDownloadPack={handleDownloadPack}
       />
+
+      <HelpModal open={helpOpen} onOpenChange={setHelpOpen} />
 
       <Toaster
         position="bottom-left"

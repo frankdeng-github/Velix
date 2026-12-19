@@ -8,10 +8,19 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let res_dir = app.path().resource_dir().ok();
             let app_state = AppState::from_env_with_resource_dir(res_dir)
                 .map_err(|e| format!("failed to initialize Velix AppState: {e}"))?;
+            let cli_pdf = std::env::args().skip(1).find(|arg| {
+                let p = std::path::Path::new(arg);
+                p.is_file()
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+            });
+            app_state.set_startup_pdf(cli_pdf);
             app.manage(app_state);
             Ok(())
         })
@@ -25,6 +34,7 @@ pub fn run() {
                 .unwrap_or_else(|_| Response::new(Vec::new()))
         })
         .invoke_handler(tauri::generate_handler![
+            commands::get_startup_pdf_path,
             commands::open_pdf,
             commands::get_doc_info,
             commands::get_page_tile,
