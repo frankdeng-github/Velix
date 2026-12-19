@@ -324,6 +324,23 @@ fn test_real_pdfium_render_and_tile_cache_roundtrip() {
     assert!(tile2.cache_hit);
     assert_eq!(tile2.rgba, tile1.rgba);
 
+    // Asymmetric auto-crop renders cleanly with uniform aspect-preserving scaling
+    let cropped_tile = engine
+        .render_tile(
+            "sample-doc",
+            0,
+            240,
+            300,
+            Some(NormalizedRect::new(0.1, 0.05, 0.7, 0.9)),
+            RequestPriority::ViewportTile,
+        )
+        .expect("render asymmetric cropped tile");
+    assert_eq!(cropped_tile.rgba.len(), 240 * 300 * 4);
+    assert!(
+        cropped_tile.rgba.as_chunks::<4>().0.iter().any(|px| px[0] < 245 || px[1] < 245 || px[2] < 245),
+        "cropped tile should contain rendered ink pixels"
+    );
+
     // HiDPI PNG region crop starts with PNG magic header
     let png = engine
         .render_region_png(

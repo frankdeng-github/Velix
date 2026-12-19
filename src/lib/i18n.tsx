@@ -25,7 +25,10 @@ export type MessageKey =
   | 'reader.autoCrop'
   | 'reader.fullBleed'
   | 'reader.outline'
+  | 'reader.outlineEmpty'
   | 'reader.notes'
+  | 'reader.notesEmpty'
+  | 'reader.pageJumpHint'
   | 'reader.boxToMd'
   | 'reader.pinned'
   | 'reader.jump'
@@ -74,7 +77,10 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.autoCrop': '自动裁边',
     'reader.fullBleed': '原始页幅',
     'reader.outline': '大纲',
+    'reader.outlineEmpty': '此文档暂无目录书签。',
     'reader.notes': '笔记',
+    'reader.notesEmpty': '暂无笔记或摘录。',
+    'reader.pageJumpHint': '输入页码后按回车跳转',
     'reader.boxToMd': '框选→MD (X)',
     'reader.pinned': '已钉住',
     'reader.jump': '跳转',
@@ -122,7 +128,10 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.autoCrop': '裁边 Auto-crop',
     'reader.fullBleed': '原幅 Full Bleed',
     'reader.outline': '大纲 Outline',
+    'reader.outlineEmpty': '暂无目录 / No outline bookmarks.',
     'reader.notes': '笔记 Notes',
+    'reader.notesEmpty': '暂无笔记 / No notes yet.',
+    'reader.pageJumpHint': '跳转页码 / Jump to page',
     'reader.boxToMd': '框选→MD (X)',
     'reader.pinned': '已钉住 PINNED',
     'reader.jump': '跳转 Jump',
@@ -170,7 +179,10 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'reader.autoCrop': 'Auto-crop',
     'reader.fullBleed': 'Full Bleed',
     'reader.outline': 'Outline',
+    'reader.outlineEmpty': 'No outline bookmarks in this document.',
     'reader.notes': 'Notes',
+    'reader.notesEmpty': 'No notes or extracts yet.',
+    'reader.pageJumpHint': 'Type a page number and press Enter',
     'reader.boxToMd': 'Box → MD (X)',
     'reader.pinned': 'PINNED',
     'reader.jump': 'Jump',

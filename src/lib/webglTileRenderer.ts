@@ -115,19 +115,25 @@ export class TileRenderer {
   private readonly cache = new Map<string, LruEntry>();
   private tick = 0;
 
-  constructor(canvas: HTMLCanvasElement, maxCacheEntries = 64) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    maxCacheEntries = 64,
+    preferredBackend: 'auto' | 'canvas2d' = 'auto'
+  ) {
     this.canvas = canvas;
     this.maxCacheEntries = maxCacheEntries;
 
     let gl: WebGL2RenderingContext | null = null;
-    try {
-      gl = canvas.getContext('webgl2', {
-        alpha: false,
-        antialias: false,
-        preserveDrawingBuffer: false,
-      });
-    } catch {
-      gl = null;
+    if (preferredBackend !== 'canvas2d') {
+      try {
+        gl = canvas.getContext('webgl2', {
+          alpha: false,
+          antialias: false,
+          preserveDrawingBuffer: false,
+        });
+      } catch {
+        gl = null;
+      }
     }
 
     if (gl) {

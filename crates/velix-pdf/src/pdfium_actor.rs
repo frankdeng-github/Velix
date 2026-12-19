@@ -548,12 +548,17 @@ impl PdfiumFfi {
 
             let (start_x, start_y, size_x, size_y) = match crop {
                 Some(r) => {
+                    let page_w = (self.get_page_width_f)(page).max(1.0);
+                    let page_h = (self.get_page_height_f)(page).max(1.0);
                     let cw = r.width.clamp(0.01, 1.0);
                     let ch = r.height.clamp(0.01, 1.0);
-                    let full_w = (width as f32 / cw).round() as c_int;
-                    let full_h = (height as f32 / ch).round() as c_int;
-                    let sx = -(r.x * full_w as f32).round() as c_int;
-                    let sy = -(r.y * full_h as f32).round() as c_int;
+                    let scale = (width as f32 / (cw * page_w)).min(height as f32 / (ch * page_h));
+                    let full_w = (page_w * scale).round().max(1.0) as c_int;
+                    let full_h = (page_h * scale).round().max(1.0) as c_int;
+                    let pad_x = ((width as f32 - cw * full_w as f32) * 0.5).round() as c_int;
+                    let pad_y = ((height as f32 - ch * full_h as f32) * 0.5).round() as c_int;
+                    let sx = pad_x - (r.x * full_w as f32).round() as c_int;
+                    let sy = pad_y - (r.y * full_h as f32).round() as c_int;
                     (sx, sy, full_w, full_h)
                 }
                 None => (0, 0, width as c_int, height as c_int),
