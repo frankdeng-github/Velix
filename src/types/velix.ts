@@ -1,4 +1,5 @@
 export type ThemeMode = 'light' | 'dark' | 'optical';
+export type LanguageMode = 'zh-CN' | 'zh-en' | 'en';
 export type ViewMode = 'reader' | 'vault';
 
 export type PageRouteClass =
@@ -118,6 +119,7 @@ export interface ModelPack {
 
 export interface VelixSettings {
   theme: ThemeMode;
+  language: LanguageMode;
   auto_crop: boolean;
   byok_endpoint: string;
   byok_model: string;

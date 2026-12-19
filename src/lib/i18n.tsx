@@ -1,0 +1,296 @@
+import React, { createContext, useContext, useEffect } from 'react';
+import type { LanguageMode } from '../types/velix';
+
+export type { LanguageMode };
+
+export const LANGUAGE_CYCLE: readonly LanguageMode[] = ['zh-CN', 'zh-en', 'en'];
+
+export const LANGUAGE_BADGE: Record<LanguageMode, string> = {
+  'zh-CN': '中',
+  'zh-en': '双',
+  en: 'EN',
+};
+
+export function nextLanguage(current: LanguageMode): LanguageMode {
+  const idx = LANGUAGE_CYCLE.indexOf(current);
+  return LANGUAGE_CYCLE[(idx + 1) % LANGUAGE_CYCLE.length];
+}
+
+export type MessageKey =
+  | 'nav.reader'
+  | 'nav.vault'
+  | 'nav.search'
+  | 'nav.openPdf'
+  | 'nav.settings'
+  | 'reader.autoCrop'
+  | 'reader.fullBleed'
+  | 'reader.outline'
+  | 'reader.notes'
+  | 'reader.boxToMd'
+  | 'reader.pinned'
+  | 'reader.jump'
+  | 'reader.unpin'
+  | 'reader.extract'
+  | 'reader.copyMarkdown'
+  | 'reader.pinRegion'
+  | 'reader.saveToNotes'
+  | 'reader.copyPng'
+  | 'radar.placeholder'
+  | 'radar.all'
+  | 'radar.notesOnly'
+  | 'radar.empty'
+  | 'radar.shortcuts'
+  | 'vault.allFolders'
+  | 'vault.watchFolder'
+  | 'vault.emptyTitle'
+  | 'vault.emptyBody'
+  | 'vault.colTitle'
+  | 'vault.colYear'
+  | 'vault.colPages'
+  | 'vault.colNotes'
+  | 'vault.colHash'
+  | 'vault.colRoute'
+  | 'vault.openInReader'
+  | 'vault.obsidianPreview'
+  | 'vault.copyMd'
+  | 'settings.title'
+  | 'settings.language'
+  | 'settings.appearance'
+  | 'settings.desktop'
+  | 'settings.createShortcut'
+  | 'settings.obsidianDir'
+  | 'settings.byokTitle'
+  | 'settings.modelPacksTitle'
+  | 'settings.download'
+  | 'settings.installed';
+
+export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
+  'zh-CN': {
+    'nav.reader': '阅读',
+    'nav.vault': '库',
+    'nav.search': '⌘K 搜索',
+    'nav.openPdf': '打开 PDF',
+    'nav.settings': '打开设置',
+    'reader.autoCrop': '自动裁边',
+    'reader.fullBleed': '原始页幅',
+    'reader.outline': '大纲',
+    'reader.notes': '笔记',
+    'reader.boxToMd': '框选→MD (X)',
+    'reader.pinned': '已钉住',
+    'reader.jump': '跳转',
+    'reader.unpin': '取消钉住',
+    'reader.extract': '提取',
+    'reader.copyMarkdown': '复制 Markdown (⌘C)',
+    'reader.pinRegion': '钉住区域',
+    'reader.saveToNotes': '保存到笔记',
+    'reader.copyPng': '复制 PNG',
+    'radar.placeholder': '搜索 PDF、公式与笔记（中英文）…',
+    'radar.all': '全部',
+    'radar.notesOnly': '仅笔记',
+    'radar.empty': '未找到匹配结果。',
+    'radar.shortcuts': '↵ 跳转 · ⇧↵ 复制深链 · Tab 仅笔记 · Esc 关闭',
+    'vault.allFolders': '全部目录',
+    'vault.watchFolder': '+ 监视文件夹',
+    'vault.emptyTitle': '尚未索引任何 PDF',
+    'vault.emptyBody': '添加监视文件夹（支持只读 Zotero/storage），以 BLAKE3 计算哈希并建立本地 Tantivy 全文索引。',
+    'vault.colTitle': '标题与作者',
+    'vault.colYear': '年份',
+    'vault.colPages': '页数',
+    'vault.colNotes': '笔记',
+    'vault.colHash': '哈希',
+    'vault.colRoute': '路由 / 索引',
+    'vault.openInReader': '在阅读器中打开',
+    'vault.obsidianPreview': 'OBSIDIAN MARKDOWN 预览',
+    'vault.copyMd': '复制 .md',
+    'settings.title': '设置与模型包',
+    'settings.language': '界面语言',
+    'settings.appearance': '外观主题',
+    'settings.desktop': '桌面集成',
+    'settings.createShortcut': '创建桌面快捷方式',
+    'settings.obsidianDir': 'Obsidian 导出目录',
+    'settings.byokTitle': 'BYOK 视觉 API（第 1 层 · 可选）',
+    'settings.modelPacksTitle': '可选模型包（APACHE-2.0 / MIT）',
+    'settings.download': '下载',
+    'settings.installed': '已安装',
+  },
+  'zh-en': {
+    'nav.reader': '阅读 Reader',
+    'nav.vault': '库 Vault',
+    'nav.search': '⌘K 搜索 Search',
+    'nav.openPdf': '打开 Open PDF',
+    'nav.settings': '设置 Settings',
+    'reader.autoCrop': '裁边 Auto-crop',
+    'reader.fullBleed': '原幅 Full Bleed',
+    'reader.outline': '大纲 Outline',
+    'reader.notes': '笔记 Notes',
+    'reader.boxToMd': '框选→MD (X)',
+    'reader.pinned': '已钉住 PINNED',
+    'reader.jump': '跳转 Jump',
+    'reader.unpin': '取消 Unpin',
+    'reader.extract': '提取 EXTRACT',
+    'reader.copyMarkdown': '复制 Copy Markdown (⌘C)',
+    'reader.pinRegion': '钉住 Pin Region',
+    'reader.saveToNotes': '保存 Save to Notes',
+    'reader.copyPng': '复制 Copy PNG',
+    'radar.placeholder': '搜索 PDF、公式与笔记 / Search PDFs, formulas, notes…',
+    'radar.all': '全部 All',
+    'radar.notesOnly': '仅笔记 Notes',
+    'radar.empty': '未找到匹配 / No matches found.',
+    'radar.shortcuts': '↵ 跳转 Jump · ⇧↵ 复制深链 Copy link · Tab 仅笔记 Notes · Esc 关闭 Close',
+    'vault.allFolders': '全部目录 All folders',
+    'vault.watchFolder': '+ 监视 Watch Folder',
+    'vault.emptyTitle': '尚未索引任何 PDF / No PDFs indexed yet',
+    'vault.emptyBody': '添加监视文件夹（支持只读 Zotero/storage），使用 BLAKE3 哈希并构建 Tantivy 索引。',
+    'vault.colTitle': '标题与作者 / TITLE & AUTHORS',
+    'vault.colYear': '年份 YEAR',
+    'vault.colPages': '页数 PAGES',
+    'vault.colNotes': '笔记 NOTES',
+    'vault.colHash': '哈希 HASH',
+    'vault.colRoute': '路由 / ROUTE',
+    'vault.openInReader': '打开 Open in Reader',
+    'vault.obsidianPreview': 'OBSIDIAN MARKDOWN 预览 / PREVIEW',
+    'vault.copyMd': '复制 Copy .md',
+    'settings.title': '设置与模型包 / SETTINGS & MODEL PACKS',
+    'settings.language': '界面语言 / LANGUAGE',
+    'settings.appearance': '外观主题 / APPEARANCE',
+    'settings.desktop': '桌面集成 / DESKTOP INTEGRATION',
+    'settings.createShortcut': '创建桌面快捷方式 / Create Desktop Shortcut',
+    'settings.obsidianDir': 'Obsidian 导出目录 / OBSIDIAN EXPORT FOLDER',
+    'settings.byokTitle': 'BYOK 视觉 API / BYOK VISION API (TIER 1)',
+    'settings.modelPacksTitle': '可选模型包 / OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
+    'settings.download': '下载 Download',
+    'settings.installed': '已安装 Installed',
+  },
+  en: {
+    'nav.reader': 'Reader',
+    'nav.vault': 'Vault',
+    'nav.search': '⌘K Search',
+    'nav.openPdf': 'Open PDF',
+    'nav.settings': 'Open Settings',
+    'reader.autoCrop': 'Auto-crop',
+    'reader.fullBleed': 'Full Bleed',
+    'reader.outline': 'Outline',
+    'reader.notes': 'Notes',
+    'reader.boxToMd': 'Box → MD (X)',
+    'reader.pinned': 'PINNED',
+    'reader.jump': 'Jump',
+    'reader.unpin': 'Unpin',
+    'reader.extract': 'EXTRACT',
+    'reader.copyMarkdown': 'Copy Markdown (⌘C)',
+    'reader.pinRegion': 'Pin Region',
+    'reader.saveToNotes': 'Save to Notes',
+    'reader.copyPng': 'Copy PNG',
+    'radar.placeholder': 'Search PDFs, formulas, notes (EN + 中文)...',
+    'radar.all': 'All',
+    'radar.notesOnly': 'Notes only',
+    'radar.empty': 'No matches found.',
+    'radar.shortcuts': '↵ Jump · ⇧↵ Copy deep link · Tab Notes only · Esc Close',
+    'vault.allFolders': 'All folders',
+    'vault.watchFolder': '+ Watch Folder',
+    'vault.emptyTitle': 'No PDFs indexed yet',
+    'vault.emptyBody':
+      'Add a watched folder (including read-only Zotero/storage) to hash documents with BLAKE3 and build the local Tantivy full-text index.',
+    'vault.colTitle': 'TITLE & AUTHORS',
+    'vault.colYear': 'YEAR',
+    'vault.colPages': 'PAGES',
+    'vault.colNotes': 'NOTES',
+    'vault.colHash': 'HASH',
+    'vault.colRoute': 'ROUTE / INDEX',
+    'vault.openInReader': 'Open in Reader',
+    'vault.obsidianPreview': 'OBSIDIAN MARKDOWN PREVIEW',
+    'vault.copyMd': 'Copy .md',
+    'settings.title': 'SETTINGS & MODEL PACKS',
+    'settings.language': 'LANGUAGE',
+    'settings.appearance': 'APPEARANCE',
+    'settings.desktop': 'DESKTOP INTEGRATION',
+    'settings.createShortcut': 'Create Desktop Shortcut',
+    'settings.obsidianDir': 'OBSIDIAN EXPORT FOLDER',
+    'settings.byokTitle': 'BYOK VISION API (TIER 1 · OPTIONAL)',
+    'settings.modelPacksTitle': 'OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
+    'settings.download': 'Download',
+    'settings.installed': 'Installed',
+  },
+};
+
+export function translate(locale: LanguageMode, key: MessageKey): string {
+  return MESSAGES[locale][key];
+}
+
+export function formatRouteSummary(badCmapPages: number, locale: LanguageMode): string {
+  if (badCmapPages > 0) {
+    if (locale === 'zh-CN') return `${badCmapPages}页 CMap 异常 → 视觉`;
+    if (locale === 'zh-en') return `${badCmapPages}p Bad CMap → 视觉 Visual`;
+    return `${badCmapPages}p Bad CMap → Visual`;
+  }
+  if (locale === 'zh-CN') return '原生干净文本';
+  if (locale === 'zh-en') return '原生 Clean Native';
+  return 'Clean Native';
+}
+
+const MODEL_PACK_ROLES: Record<string, { zh: string; zhen: string }> = {
+  'rt-doclayout': {
+    zh: '版面与阅读顺序检测',
+    zhen: '版面检测 / Layout & reading-order detection',
+  },
+  'paddleocr-vl-1.8': {
+    zh: '高密公式、表格与中文 OCR',
+    zhen: '公式表格与中文 / Dense formula, table & CJK OCR',
+  },
+  'glm-ocr': {
+    zh: '多语言文档视觉 OCR',
+    zhen: '多语言视觉 / Multilingual document vision OCR',
+  },
+  'lightonocr-2': {
+    zh: '端到端整页转 Markdown',
+    zhen: '整页转 MD / End-to-end page-to-Markdown',
+  },
+  texo: {
+    zh: '快速框选公式转 LaTeX',
+    zhen: '公式转 LaTeX / Fast cropped equation → LaTeX',
+  },
+};
+
+export function formatModelPackRole(
+  packId: string,
+  fallbackRole: string,
+  locale: LanguageMode
+): string {
+  const entry = MODEL_PACK_ROLES[packId];
+  if (!entry) return fallbackRole;
+  if (locale === 'zh-CN') return entry.zh;
+  if (locale === 'zh-en') return entry.zhen;
+  return fallbackRole;
+}
+
+interface I18nContextValue {
+  locale: LanguageMode;
+  t: (key: MessageKey) => string;
+  onChangeLocale?: (next: LanguageMode) => void;
+}
+
+const I18nContext = createContext<I18nContextValue>({
+  locale: 'en',
+  t: (key) => MESSAGES.en[key],
+});
+
+export const I18nProvider: React.FC<{
+  locale: LanguageMode;
+  onChangeLocale?: (next: LanguageMode) => void;
+  children: React.ReactNode;
+}> = ({ locale, onChangeLocale, children }) => {
+  useEffect(() => {
+    document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
+  }, [locale]);
+
+  const value: I18nContextValue = {
+    locale,
+    t: (key) => translate(locale, key),
+    onChangeLocale,
+  };
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+};
+
+export function useI18n(): I18nContextValue {
+  return useContext(I18nContext);
+}

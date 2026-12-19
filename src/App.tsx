@@ -4,6 +4,7 @@ import { ReaderWorkbench } from './components/ReaderWorkbench';
 import { KnowledgeRadar } from './components/KnowledgeRadar';
 import { VaultView } from './components/VaultView';
 import { SettingsModal } from './components/SettingsModal';
+import { I18nProvider } from './lib/i18n';
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANNOTATIONS,
@@ -161,7 +162,10 @@ export const App: React.FC = () => {
   }, [activeDoc.doc_hash, extraction.deep_link, page]);
 
   return (
-    <>
+    <I18nProvider
+      locale={settings.language}
+      onChangeLocale={(language) => handleUpdateSettings({ ...settings, language })}
+    >
       {view === 'reader' && activeDoc ? (
         <ReaderWorkbench
           doc={activeDoc}
@@ -230,7 +234,7 @@ export const App: React.FC = () => {
           },
         }}
       />
-    </>
+    </I18nProvider>
   );
 };
 

@@ -19,6 +19,7 @@ import {
   openPdf,
   serializeSettingsForRust,
 } from '../src/lib/tauriBridge';
+import { formatRouteSummary, nextLanguage, translate } from '../src/lib/i18n';
 import { TileRenderer, decodeTileResponse } from '../src/lib/webglTileRenderer';
 import { PrefetchScheduler } from '../src/lib/prefetchScheduler';
 import type { DocumentMeta, SearchResponse } from '../src/types/velix';
@@ -381,5 +382,26 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Add Folder' }));
     expect(onAddWatchedFolder).toHaveBeenCalledWith('/data/zotero', true);
+  });
+
+  it('supports zh-CN default, zh-en layered bilingual, and language cycle', () => {
+    expect(DEFAULT_SETTINGS.language).toBe('zh-CN');
+    expect(nextLanguage('zh-CN')).toBe('zh-en');
+    expect(nextLanguage('zh-en')).toBe('en');
+    expect(nextLanguage('en')).toBe('zh-CN');
+
+    expect(translate('zh-CN', 'nav.reader')).toBe('阅读');
+    expect(translate('zh-en', 'nav.reader')).toBe('阅读 Reader');
+    expect(translate('en', 'nav.reader')).toBe('Reader');
+
+    expect(formatRouteSummary(0, 'zh-CN')).toBe('原生干净文本');
+    expect(formatRouteSummary(2, 'zh-en')).toBe('2p Bad CMap → 视觉 Visual');
+    expect(formatRouteSummary(2, 'en')).toBe('2p Bad CMap → Visual');
+
+    const legacy = normalizeSettingsFromRust({
+      theme: 'paper',
+      auto_crop_default: true,
+    });
+    expect(legacy.language).toBe('zh-CN');
   });
 });

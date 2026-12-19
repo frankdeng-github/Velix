@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { toast } from 'sonner';
 import { FolderPlus, Search, Settings, X } from 'lucide-react';
+import { LANGUAGE_BADGE, formatRouteSummary, nextLanguage, useI18n } from '../lib/i18n';
 import type { AnnotationRecord, DocumentMeta, WatchedFolder } from '../types/velix';
 import { buildObsidianPreview } from '../lib/tauriBridge';
 
@@ -30,6 +31,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onAddWatchedFolder,
   onOpenPdfPath,
 }) => {
+  const { locale, t, onChangeLocale } = useI18n();
   const [filterPath, setFilterPath] = useState<string | null>(null);
   const [watchOpen, setWatchOpen] = useState(false);
   const [folderPath, setFolderPath] = useState('');
@@ -105,6 +107,19 @@ export const VaultView: React.FC<VaultViewProps> = ({
           </button>
           <button
             type="button"
+            data-testid="lang-toggle"
+            onClick={() => onChangeLocale?.(nextLanguage(locale))}
+            className="velix-btn cursor-pointer px-1.5 py-1 font-mono text-[10px] font-semibold"
+            style={{
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+            aria-label="Toggle language"
+          >
+            {LANGUAGE_BADGE[locale]}
+          </button>
+          <button
+            type="button"
             onClick={onOpenSettings}
             className="velix-btn cursor-pointer p-1.5"
             aria-label="Open Settings"
@@ -137,7 +152,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
               border: '1px solid var(--border-grout)',
             }}
           >
-            All folders
+            {t('vault.allFolders')}
           </button>
           {watchedFolders.map((folder) => {
             const active = filterPath === folder.path;
@@ -181,7 +196,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
             }}
           >
             <FolderPlus className="h-3 w-3" aria-hidden="true" />
-            + Watch Folder
+            {t('vault.watchFolder')}
           </button>
         </div>
       </div>
@@ -290,7 +305,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                               : 'var(--accent-verified-bg)',
                           }}
                         >
-                          {doc.route_summary}
+                          {formatRouteSummary(doc.bad_cmap_pages, locale)}
                         </span>
                       </td>
                     </tr>
@@ -361,7 +376,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       className="font-display text-[11px] font-semibold tracking-wider"
                       style={{ color: 'var(--text-secondary)' }}
                     >
-                      OBSIDIAN MARKDOWN PREVIEW
+                      {t('vault.obsidianPreview')}
                     </span>
                     <button
                       type="button"
@@ -402,6 +417,19 @@ export const VaultView: React.FC<VaultViewProps> = ({
       >
         <span>
           Native XY-Cut++ active · Optional PaddleOCR-VL-1.8 (0.9B · Apache-2.0) not installed —{' '}
+          <button
+            type="button"
+            data-testid="lang-toggle"
+            onClick={() => onChangeLocale?.(nextLanguage(locale))}
+            className="velix-btn cursor-pointer px-1.5 py-1 font-mono text-[10px] font-semibold"
+            style={{
+              border: '1px solid var(--border-grout)',
+              color: 'var(--text-primary)',
+            }}
+            aria-label="Toggle language"
+          >
+            {LANGUAGE_BADGE[locale]}
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}
