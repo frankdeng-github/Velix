@@ -70,6 +70,9 @@ export type MessageKey =
   | 'settings.createShortcut'
   | 'settings.obsidianDir'
   | 'settings.byokTitle'
+  | 'settings.apiKeyPlaceholder'
+  | 'settings.shortcutCreated'
+  | 'settings.shortcutFailed'
   | 'settings.modelPacksTitle'
   | 'settings.download'
   | 'settings.installed'
@@ -78,6 +81,7 @@ export type MessageKey =
   | 'update.currentVersion'
   | 'update.autoCheck'
   | 'update.endpointLabel'
+  | 'update.endpointHint'
   | 'update.checkNow'
   | 'update.checking'
   | 'update.upToDate'
@@ -147,6 +151,9 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.createShortcut': '创建桌面快捷方式',
     'settings.obsidianDir': 'Obsidian 导出目录',
     'settings.byokTitle': 'BYOK 视觉 API（第 1 层 · 可选）',
+    'settings.apiKeyPlaceholder': 'API 密钥（仅保存在本地）',
+    'settings.shortcutCreated': '已创建桌面快捷方式',
+    'settings.shortcutFailed': '创建桌面快捷方式失败',
     'settings.modelPacksTitle': '可选模型包（APACHE-2.0 / MIT）',
     'settings.download': '下载',
     'settings.installed': '已安装',
@@ -155,6 +162,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.currentVersion': '当前版本',
     'update.autoCheck': '启动时自动检查更新',
     'update.endpointLabel': '更新源地址',
+    'update.endpointHint': '支持 Forgejo/GitHub Releases API、Tauri latest.json 或本地 file:// 清单。',
     'update.checkNow': '检查更新',
     'update.checking': '正在检查…',
     'update.upToDate': '已是最新版本',
@@ -223,6 +231,9 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.createShortcut': '创建桌面快捷方式 / Create Desktop Shortcut',
     'settings.obsidianDir': 'Obsidian 导出目录 / OBSIDIAN EXPORT FOLDER',
     'settings.byokTitle': 'BYOK 视觉 API / BYOK VISION API (TIER 1)',
+    'settings.apiKeyPlaceholder': 'API 密钥（仅本地）/ API key (stored locally only)',
+    'settings.shortcutCreated': '已创建快捷方式 / Shortcut created',
+    'settings.shortcutFailed': '创建失败 / Failed to create shortcut',
     'settings.modelPacksTitle': '可选模型包 / OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
     'settings.download': '下载 Download',
     'settings.installed': '已安装 Installed',
@@ -231,6 +242,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.currentVersion': '当前版本 / Current',
     'update.autoCheck': '启动时自动检查 / Auto-check on startup',
     'update.endpointLabel': '更新源 / Endpoint',
+    'update.endpointHint': '支持 Forgejo/GitHub API、latest.json 或 file://。',
     'update.checkNow': '检查更新 / Check Now',
     'update.checking': '检查中 / Checking…',
     'update.upToDate': '已是最新 / Up to date',
@@ -300,6 +312,9 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'settings.createShortcut': 'Create Desktop Shortcut',
     'settings.obsidianDir': 'OBSIDIAN EXPORT FOLDER',
     'settings.byokTitle': 'BYOK VISION API (TIER 1 · OPTIONAL)',
+    'settings.apiKeyPlaceholder': 'API key (stored locally only)',
+    'settings.shortcutCreated': 'Desktop shortcut created',
+    'settings.shortcutFailed': 'Failed to create desktop shortcut',
     'settings.modelPacksTitle': 'OPTIONAL MODEL PACKS (APACHE-2.0 / MIT)',
     'settings.download': 'Download',
     'settings.installed': 'Installed',
@@ -308,6 +323,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.currentVersion': 'Current version',
     'update.autoCheck': 'Auto-check on startup',
     'update.endpointLabel': 'Update endpoint',
+    'update.endpointHint': 'Supports Forgejo/GitHub Releases API, Tauri latest.json, or local file:// manifest.',
     'update.checkNow': 'Check for Updates',
     'update.checking': 'Checking…',
     'update.upToDate': 'Up to date',
@@ -384,6 +400,10 @@ const MODEL_PACK_ROLES: Record<string, { zh: string; zhen: string }> = {
     zh: '版面与阅读顺序检测',
     zhen: '版面检测 / Layout & reading-order detection',
   },
+  'rt-doclayout-v3': {
+    zh: '版面与阅读顺序检测',
+    zhen: '版面检测 / Layout & reading-order detection',
+  },
   'paddleocr-vl-1.8': {
     zh: '高密公式、表格与中文 OCR',
     zhen: '公式表格与中文 / Dense formula, table & CJK OCR',
@@ -392,7 +412,15 @@ const MODEL_PACK_ROLES: Record<string, { zh: string; zhen: string }> = {
     zh: '多语言文档视觉 OCR',
     zhen: '多语言视觉 / Multilingual document vision OCR',
   },
+  'glm-ocr-0.9b': {
+    zh: '多语言文档视觉 OCR',
+    zhen: '多语言视觉 / Multilingual document vision OCR',
+  },
   'lightonocr-2': {
+    zh: '端到端整页转 Markdown',
+    zhen: '整页转 MD / End-to-end page-to-Markdown',
+  },
+  'lighton-ocr-2': {
     zh: '端到端整页转 Markdown',
     zhen: '整页转 MD / End-to-end page-to-Markdown',
   },
@@ -400,7 +428,26 @@ const MODEL_PACK_ROLES: Record<string, { zh: string; zhen: string }> = {
     zh: '快速框选公式转 LaTeX',
     zhen: '公式转 LaTeX / Fast cropped equation → LaTeX',
   },
+  'texo-20m': {
+    zh: '快速框选公式转 LaTeX',
+    zhen: '公式转 LaTeX / Fast cropped equation → LaTeX',
+  },
 };
+
+export function formatUpdateError(rawError: string, locale: LanguageMode): string {
+  const lower = rawError.toLowerCase();
+  if (lower.includes('403') || lower.includes('401')) {
+    if (locale === 'zh-CN') return '更新源返回 403/401：私有仓库需要鉴权，请改用公开地址或本地 file:// 清单。';
+    if (locale === 'zh-en') return '更新源鉴权失败 (403/401) / Private repo requires auth or use local file:// manifest.';
+    return 'Update endpoint returned 403/401 (private repo requires auth, or use a local file:// manifest).';
+  }
+  if (lower.includes('404')) {
+    if (locale === 'zh-CN') return '更新源暂无已发布版本 (404)。';
+    if (locale === 'zh-en') return '暂无发布版本 / No published release found (404).';
+    return 'No published release found at endpoint (404).';
+  }
+  return rawError;
+}
 
 export function formatModelPackRole(
   packId: string,

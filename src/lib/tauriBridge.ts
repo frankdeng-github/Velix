@@ -304,9 +304,31 @@ export async function searchLibrary(query: string, notesOnly = false): Promise<S
   };
 }
 
+export interface RawRustModelPack {
+  id: string;
+  name?: string;
+  display_name?: string;
+  size_label: string;
+  license: string;
+  role?: string;
+  installed?: boolean;
+}
+
+export function normalizeModelPackFromRust(raw: RawRustModelPack): ModelPack {
+  return {
+    id: raw.id,
+    name: raw.name ?? raw.display_name ?? raw.id,
+    size_label: raw.size_label,
+    license: raw.license === 'MIT' ? 'MIT' : 'Apache-2.0',
+    role: raw.role ?? '',
+    installed: Boolean(raw.installed),
+  };
+}
+
 export async function listModelPacks(): Promise<ModelPack[]> {
   if (isTauriEnv()) {
-    return invokeTauri<ModelPack[]>('list_model_packs');
+    const raw = await invokeTauri<RawRustModelPack[]>('list_model_packs');
+    return raw.map(normalizeModelPackFromRust);
   }
   return SAMPLE_MODEL_PACKS;
 }
@@ -642,7 +664,10 @@ export async function getAppVersion(): Promise<string> {
   return invokeTauri<string>('get_app_version');
 }
 
-export async function checkForUpdates(force = false): Promise<UpdateCheckResult> {
+export async function checkForUpdates(
+  force = false,
+  endpoint?: string
+): Promise<UpdateCheckResult> {
   if (!isTauriEnv()) {
     return {
       has_update: false,
@@ -650,7 +675,10 @@ export async function checkForUpdates(force = false): Promise<UpdateCheckResult>
       current_version: '0.1.0',
     };
   }
-  return invokeTauri<UpdateCheckResult>('check_for_updates', { force });
+  return invokeTauri<UpdateCheckResult>('check_for_updates', {
+    force,
+    endpoint: endpoint?.trim() ? endpoint.trim() : null,
+  });
 }
 
 export async function installUpdate(
