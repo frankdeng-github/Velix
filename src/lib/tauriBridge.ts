@@ -342,17 +342,68 @@ export async function saveSettings(settings: VelixSettings): Promise<void> {
   }
 }
 
+export interface PdfDocInfo {
+  doc_id: string;
+  file_path: string;
+  page_count: number;
+  pages: { page_index: number; width_pt: number; height_pt: number }[];
+  outline: { title: string; page_index: number; level: number }[];
+}
+
+export async function getDocInfo(docHash: string): Promise<PdfDocInfo | null> {
+  if (!isTauriEnv()) return null;
+  return invokeTauri<PdfDocInfo>('get_doc_info', { docHash });
+}
+
+export async function renderRegionPreviewUrl(
+  docHash: string,
+  page: number,
+  rect: { x: number; y: number; width: number; height: number },
+  maxDim = 512
+): Promise<string | null> {
+  const png = await renderRegionPreview(docHash, page, rect, maxDim);
+  if (!png || png.byteLength === 0) return null;
+  const copy = new Uint8Array(png.byteLength);
+  copy.set(png);
+  const blob = new Blob([copy.buffer], { type: 'image/png' });
+  return typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+    ? URL.createObjectURL(blob)
+    : null;
+}
+
 export async function extractRegionMarkdown(
   docHash: string,
   page: number,
-  rectLabel: string
+  rectLabel: string,
+  rect: { x: number; y: number; width: number; height: number } = {
+    x: 0.52,
+    y: 0.52,
+    width: 0.36,
+    height: 0.09,
+  }
 ): Promise<ExtractionResult> {
   if (isTauriEnv()) {
-    return invokeTauri<ExtractionResult>('extract_region_markdown', {
+    const raw = await invokeTauri<{
+      content: string;
+      kind?: string;
+      tier?: string;
+      page_index?: number;
+    }>('extract_region_markdown', {
       docHash,
       page,
-      rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
+      rect,
     });
+    const deepLink = `velix://open?doc=b3:${docHash.slice(0, 6)}&page=${page}`;
+    return {
+      markdown: raw.content,
+      quote: raw.content,
+      kind: 'Text',
+      tier: 'Native',
+      engine_label: raw.tier ?? 'Native',
+      elapsed_ms: 0,
+      deep_link: deepLink,
+      rect_label: rectLabel,
+    };
   }
   return { ...SAMPLE_EXTRACTION, rect_label: rectLabel };
 }

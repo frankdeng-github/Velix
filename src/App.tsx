@@ -17,6 +17,7 @@ import {
   SAMPLE_WATCHED_FOLDERS,
   addWatchedFolder,
   downloadModelPack,
+  extractRegionMarkdown,
   getSettings,
   getStartupPdfPath,
   isTauriEnv,
@@ -25,6 +26,7 @@ import {
   openPdf,
   pickFolder,
   pickPdfFile,
+  renderRegionPreviewUrl,
   saveSettings,
   searchLibrary,
 } from './lib/tauriBridge';
@@ -33,6 +35,7 @@ import type {
   DocumentMeta,
   ExtractionResult,
   ModelPack,
+  NormalizedRect,
   PinRecord,
   SearchHit,
   VelixSettings,
@@ -48,7 +51,8 @@ export const App: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [annotations, setAnnotations] = useState<AnnotationRecord[]>([]);
   const [pin, setPin] = useState<PinRecord | null>(null);
-  const [extraction] = useState<ExtractionResult>(SAMPLE_EXTRACTION);
+  const [pinPreviewUrl, setPinPreviewUrl] = useState<string | null>(null);
+  const [extraction, setExtraction] = useState<ExtractionResult | null>(null);
   const [watchedFolders, setWatchedFolders] = useState<WatchedFolder[]>([]);
   const [modelPacks, setModelPacks] = useState<ModelPack[]>(SAMPLE_MODEL_PACKS);
   const [settings, setSettings] = useState<VelixSettings>(DEFAULT_SETTINGS);
@@ -72,6 +76,9 @@ export const App: React.FC = () => {
       );
       setActiveDocHash(opened.doc_hash);
       setPage(1);
+      setPin(null);
+      setPinPreviewUrl(null);
+      setExtraction(null);
       setView('reader');
       toast.success(`已打开 ${opened.title}`);
     } catch {
@@ -160,6 +167,8 @@ export const App: React.FC = () => {
     setAnnotations(SAMPLE_ANNOTATIONS);
     setWatchedFolders(SAMPLE_WATCHED_FOLDERS);
     setPin(SAMPLE_PIN);
+    setPinPreviewUrl(null);
+    setExtraction(SAMPLE_EXTRACTION);
     setActiveDocHash(SAMPLE_DOCS[0].doc_hash);
     setPage(7);
     setView('reader');
@@ -192,17 +201,38 @@ export const App: React.FC = () => {
     [activeDoc.doc_hash, page]
   );
 
+  const handleExtractRegion = useCallback(
+    async (rect: NormalizedRect, rectLabel: string) => {
+      try {
+        const res = await extractRegionMarkdown(activeDoc.doc_hash, page, rectLabel, rect);
+        setExtraction(res);
+      } catch {
+        toast.error('提取区域失败');
+      }
+    },
+    [activeDoc.doc_hash, page]
+  );
+
   const handlePinRegion = useCallback(() => {
+    const rect: NormalizedRect = { x: 0.52, y: 0.52, width: 0.36, height: 0.09 };
+    const deepLink = extraction?.deep_link ?? `velix://open?doc=${activeDoc.short_hash}&page=${page}`;
     setPin({
       id: `pin-${Date.now()}`,
       doc_hash: activeDoc.doc_hash,
       page,
       label: `p.${String(page).padStart(2, '0')} Region`,
-      rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
-      deep_link: extraction.deep_link,
+      rect,
+      deep_link: deepLink,
     });
+    if (isTauriEnv() && !isDemoMode) {
+      renderRegionPreviewUrl(activeDoc.doc_hash, page, rect)
+        .then((url) => {
+          if (url) setPinPreviewUrl(url);
+        })
+        .catch(() => {});
+    }
     toast.success(`已钉住 p.${String(page).padStart(2, '0')} 区域`);
-  }, [activeDoc.doc_hash, extraction.deep_link, page]);
+  }, [activeDoc.doc_hash, activeDoc.short_hash, extraction?.deep_link, isDemoMode, page]);
 
   const handleRadarJump = useCallback((hit: SearchHit) => {
     setActiveDocHash(hit.doc_hash);
@@ -238,19 +268,29 @@ export const App: React.FC = () => {
           totalDocs={isDemoMode ? 1482 : docs.length}
           annotations={annotations}
           pin={pin}
+          pinPreviewUrl={pinPreviewUrl}
           extraction={extraction}
           theme={settings.theme}
           autoCrop={settings.auto_crop}
+          isLivePdf={!isDemoMode && isTauriEnv()}
+          isDemoMode={isDemoMode}
           onPageChange={setPage}
           onSwitchToVault={() => setView('vault')}
           onOpenRadar={() => setRadarOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenHelp={() => setHelpOpen(true)}
+          onPickPdf={() => void handlePickAndOpenPdf()}
           onSaveToNotes={handleSaveToNotes}
-          onUnpin={() => setPin(null)}
+          onUnpin={() => {
+            setPin(null);
+            setPinPreviewUrl(null);
+          }}
           onTogglePin={() => setPin((p) => (p ? null : SAMPLE_PIN))}
           onToggleAutoCrop={handleToggleAutoCrop}
           onOpenPdfPath={(p) => void handleOpenPdfPath(p)}
           onPinRegion={handlePinRegion}
+          onExtractRegion={(r, label) => void handleExtractRegion(r, label)}
+          onCloseExtraction={() => setExtraction(null)}
         />
       ) : (
         <VaultView

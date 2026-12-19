@@ -438,4 +438,37 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(screen.getByText('使用帮助与快捷键')).toBeInTheDocument();
     expect(screen.getByText('Ctrl+K / ⌘K')).toBeInTheDocument();
   });
+
+  it('mounts real pdf-canvas without FlashAttention-2 or extract dock when isLivePdf and extraction=null', () => {
+    render(
+      <I18nProvider locale="zh-CN">
+        <ReaderWorkbench
+          doc={{
+            ...SAMPLE_DOCS[0],
+            title: 'Real User Document',
+            authors: ['Local Author'],
+          }}
+          page={1}
+          totalDocs={1}
+          annotations={[]}
+          pin={null}
+          extraction={null}
+          theme="light"
+          autoCrop={false}
+          isLivePdf={true}
+          onPageChange={vi.fn()}
+          onSwitchToVault={vi.fn()}
+          onOpenRadar={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onSaveToNotes={vi.fn()}
+          onUnpin={vi.fn()}
+          onTogglePin={vi.fn()}
+        />
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('pdf-canvas')).toBeInTheDocument();
+    expect(screen.queryByText(/FlashAttention-2/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/复制 Markdown/)).not.toBeInTheDocument();
+    expect(screen.getByText('阅读')).toBeInTheDocument();
+  });
 });
