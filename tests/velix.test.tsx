@@ -4,6 +4,9 @@ import { KnowledgeRadar } from '../src/components/KnowledgeRadar';
 import { VaultView } from '../src/components/VaultView';
 import { ReaderWorkbench } from '../src/components/ReaderWorkbench';
 import { SettingsModal } from '../src/components/SettingsModal';
+import { WelcomeStage } from '../src/components/WelcomeStage';
+import { HelpModal } from '../src/components/HelpModal';
+import { I18nProvider, formatRouteSummary, nextLanguage, translate } from '../src/lib/i18n';
 import {
   DEFAULT_SETTINGS,
   SAMPLE_ANNOTATIONS,
@@ -19,7 +22,6 @@ import {
   openPdf,
   serializeSettingsForRust,
 } from '../src/lib/tauriBridge';
-import { formatRouteSummary, nextLanguage, translate } from '../src/lib/i18n';
 import { TileRenderer, decodeTileResponse } from '../src/lib/webglTileRenderer';
 import { PrefetchScheduler } from '../src/lib/prefetchScheduler';
 import type { DocumentMeta, SearchResponse } from '../src/types/velix';
@@ -403,5 +405,37 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
       auto_crop_default: true,
     });
     expect(legacy.language).toBe('zh-CN');
+  });
+
+  it('renders WelcomeStage in zh-CN by default and triggers try-demo-btn', () => {
+    const onTryDemo = vi.fn();
+    render(
+      <I18nProvider locale="zh-CN">
+        <WelcomeStage
+          recentDocs={[]}
+          onPickPdf={vi.fn()}
+          onPickFolder={vi.fn()}
+          onOpenRecent={vi.fn()}
+          onOpenVault={vi.fn()}
+          onOpenRadar={vi.fn()}
+          onOpenHelp={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onTryDemo={onTryDemo}
+        />
+      </I18nProvider>
+    );
+    expect(screen.getByText('选择本地 PDF 文件')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('try-demo-btn'));
+    expect(onTryDemo).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders HelpModal shortcut reference', () => {
+    render(
+      <I18nProvider locale="zh-CN">
+        <HelpModal open={true} onOpenChange={vi.fn()} />
+      </I18nProvider>
+    );
+    expect(screen.getByText('使用帮助与快捷键')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+K / ⌘K')).toBeInTheDocument();
   });
 });
