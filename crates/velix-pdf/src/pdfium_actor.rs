@@ -18,6 +18,8 @@ type FpdfPage = *mut c_void;
 type FpdfBitmap = *mut c_void;
 type FpdfTextPage = *mut c_void;
 type FpdfBookmark = *mut c_void;
+type FpdfDest = *mut c_void;
+type FpdfAction = *mut c_void;
 
 const FPDF_ANNOT: c_int = 0x01;
 const FPDF_LCD_TEXT: c_int = 0x02;
@@ -341,6 +343,10 @@ struct PdfiumFfi {
     bookmark_get_first_child: unsafe extern "C" fn(FpdfDocument, FpdfBookmark) -> FpdfBookmark,
     bookmark_get_next_sibling: unsafe extern "C" fn(FpdfDocument, FpdfBookmark) -> FpdfBookmark,
     bookmark_get_title: unsafe extern "C" fn(FpdfBookmark, *mut c_void, c_ulong) -> c_ulong,
+    bookmark_get_dest: unsafe extern "C" fn(FpdfDocument, FpdfBookmark) -> FpdfDest,
+    bookmark_get_action: unsafe extern "C" fn(FpdfBookmark) -> FpdfAction,
+    action_get_dest: unsafe extern "C" fn(FpdfDocument, FpdfAction) -> FpdfDest,
+    dest_get_dest_page_index: unsafe extern "C" fn(FpdfDocument, FpdfDest) -> c_int,
 }
 
 macro_rules! load_sym {
@@ -439,6 +445,26 @@ impl PdfiumFfi {
             "FPDFBookmark_GetTitle",
             unsafe extern "C" fn(FpdfBookmark, *mut c_void, c_ulong) -> c_ulong
         );
+        let bookmark_get_dest = load_sym!(
+            lib,
+            "FPDFBookmark_GetDest",
+            unsafe extern "C" fn(FpdfDocument, FpdfBookmark) -> FpdfDest
+        );
+        let bookmark_get_action = load_sym!(
+            lib,
+            "FPDFBookmark_GetAction",
+            unsafe extern "C" fn(FpdfBookmark) -> FpdfAction
+        );
+        let action_get_dest = load_sym!(
+            lib,
+            "FPDFAction_GetDest",
+            unsafe extern "C" fn(FpdfDocument, FpdfAction) -> FpdfDest
+        );
+        let dest_get_dest_page_index = load_sym!(
+            lib,
+            "FPDFDest_GetDestPageIndex",
+            unsafe extern "C" fn(FpdfDocument, FpdfDest) -> c_int
+        );
 
         init();
 
@@ -468,6 +494,10 @@ impl PdfiumFfi {
             bookmark_get_first_child,
             bookmark_get_next_sibling,
             bookmark_get_title,
+            bookmark_get_dest,
+            bookmark_get_action,
+            action_get_dest,
+            dest_get_dest_page_index,
         })
     }
 
@@ -492,10 +522,27 @@ impl PdfiumFfi {
                 } else {
                     String::new()
                 };
+                let mut dest = (self.bookmark_get_dest)(doc, bm);
+                if dest.is_null() {
+                    let action = (self.bookmark_get_action)(bm);
+                    if !action.is_null() {
+                        dest = (self.action_get_dest)(doc, action);
+                    }
+                }
+                let page_index = if !dest.is_null() {
+                    let idx = (self.dest_get_dest_page_index)(doc, dest);
+                    if idx >= 0 {
+                        Some(idx as u32)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
                 let children = self.read_outline(doc, bm, depth + 1);
                 items.push(OutlineItem {
                     title,
-                    page_index: None,
+                    page_index,
                     children,
                 });
                 bm = (self.bookmark_get_next_sibling)(doc, bm);

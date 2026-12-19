@@ -357,15 +357,20 @@ export interface FlatOutlineItem {
 export function flattenOutline(items: RawOutlineItem[], level = 1): FlatOutlineItem[] {
   const out: FlatOutlineItem[] = [];
   for (const item of items) {
-    if (typeof item.page_index === 'number' && item.page_index >= 0) {
+    const childFlat = item.children?.length ? flattenOutline(item.children, level + 1) : [];
+    const resolvedPage =
+      typeof item.page_index === 'number' && item.page_index >= 0
+        ? item.page_index + 1
+        : childFlat[0]?.page;
+    if (resolvedPage !== undefined) {
       out.push({
         title: item.title,
-        page: item.page_index + 1,
+        page: resolvedPage,
         level,
       });
     }
-    if (item.children && item.children.length > 0) {
-      out.push(...flattenOutline(item.children, level + 1));
+    if (childFlat.length > 0) {
+      out.push(...childFlat);
     }
   }
   return out;
@@ -412,6 +417,7 @@ export async function extractRegionMarkdown(
   }
 ): Promise<ExtractionResult> {
   if (isTauriEnv()) {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const raw = await invokeTauri<{
       content: string;
       kind?: string;
@@ -422,6 +428,10 @@ export async function extractRegionMarkdown(
       page,
       rect,
     });
+    const elapsed_ms = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0)
+    );
     const deepLink = `velix://open?doc=b3:${docHash.slice(0, 6)}&page=${page}`;
     return {
       markdown: raw.content,
@@ -429,7 +439,7 @@ export async function extractRegionMarkdown(
       kind: 'Text',
       tier: 'Native',
       engine_label: raw.tier ?? 'Native',
-      elapsed_ms: 0,
+      elapsed_ms,
       deep_link: deepLink,
       rect_label: rectLabel,
     };

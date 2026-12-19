@@ -1,5 +1,8 @@
 use std::fs;
 use std::io::Write;
+use std::sync::Mutex;
+
+static PDFIUM_TEST_LOCK: Mutex<()> = Mutex::new(());
 use velix_core::types::{DocHash, ExtractionKind, ExtractionResult, ExtractionTier, NormalizedRect, PageRouteClass};
 use velix_pdf::{
     blocks_to_reading_order_text, classify_page_metrics, compute_auto_crop_box, dehyphenate,
@@ -290,6 +293,7 @@ fn test_model_pack_manifest_permissive_licenses_only() {
 
 #[test]
 fn test_real_pdfium_render_and_tile_cache_roundtrip() {
+    let _guard = PDFIUM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().expect("tempdir");
     let pdf_path = dir.path().join("sample.pdf");
     let mut f = fs::File::create(&pdf_path).expect("create pdf");
@@ -363,5 +367,58 @@ fn test_real_pdfium_render_and_tile_cache_roundtrip() {
     assert_eq!(metrics.route_class, PageRouteClass::CleanNative);
 
     engine.close_document("sample-doc").expect("close doc");
+    engine.shutdown();
+}
+
+#[test]
+fn test_real_pdfium_outline_bookmark_page_indices() {
+    let _guard = PDFIUM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let objects = [
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>\nendobj\n",
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n",
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n",
+        "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n",
+        "5 0 obj\n<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 2 >>\nendobj\n",
+        "6 0 obj\n<< /Title (Chapter 1) /Parent 5 0 R /Next 7 0 R /Dest [3 0 R /Fit] >>\nendobj\n",
+        "7 0 obj\n<< /Title (Chapter 2) /Parent 5 0 R /Prev 6 0 R /Dest [4 0 R /Fit] >>\nendobj\n",
+    ];
+
+    let mut pdf = Vec::new();
+    pdf.extend_from_slice(b"%PDF-1.4\n");
+    let mut offsets = vec![0usize];
+    for obj in objects {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(obj.as_bytes());
+    }
+    let xref_start = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n", offsets.len()).as_bytes());
+    pdf.extend_from_slice(b"0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        pdf.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n",
+            offsets.len()
+        )
+        .as_bytes(),
+    );
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pdf_path = dir.path().join("bookmarked.pdf");
+    fs::write(&pdf_path, &pdf).expect("write bookmarked pdf");
+
+    let engine = PdfEngineHandle::start(4).expect("start pdfium actor");
+    let info = engine
+        .open_document("bookmarked-doc", &pdf_path)
+        .expect("open bookmarked pdf");
+    assert_eq!(info.page_count, 2);
+    assert_eq!(info.outline.len(), 2);
+    assert_eq!(info.outline[0].title, "Chapter 1");
+    assert_eq!(info.outline[0].page_index, Some(0));
+    assert_eq!(info.outline[1].title, "Chapter 2");
+    assert_eq!(info.outline[1].page_index, Some(1));
+
+    engine.close_document("bookmarked-doc").expect("close doc");
     engine.shutdown();
 }
