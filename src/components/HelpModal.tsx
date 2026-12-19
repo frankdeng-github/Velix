@@ -24,14 +24,23 @@ export const HelpModal: React.FC<HelpModalProps> = ({ open, onOpenChange }) => {
           ['?', 'Open this help dialog'],
           ['Esc', 'Close active overlay'],
         ]
-      : [
-          ['Ctrl+K / ⌘K', '打开毫秒级全局搜索'],
-          ['X', '开关框选提取为 Markdown'],
-          ['← / → / PgUp / PgDn', '上一页 / 下一页'],
-          ['+ / - / 0', '放大 / 缩小 / 重置缩放'],
-          ['?', '打开本帮助窗口'],
-          ['Esc', '关闭当前弹层'],
-        ];
+      : locale === 'zh-en'
+        ? [
+            ['Ctrl+K / ⌘K', '全局搜索 / Instant global search'],
+            ['X', '框选转 MD / Toggle box-select to Markdown'],
+            ['← / → / PgUp / PgDn', '翻页 / Previous / next page'],
+            ['+ / - / 0', '缩放 / Zoom in / out / reset'],
+            ['?', '帮助 / Open help dialog'],
+            ['Esc', '关闭 / Close active overlay'],
+          ]
+        : [
+            ['Ctrl+K / ⌘K', '打开毫秒级全局搜索'],
+            ['X', '开关框选提取为 Markdown'],
+            ['← / → / PgUp / PgDn', '上一页 / 下一页'],
+            ['+ / - / 0', '放大 / 缩小 / 重置缩放'],
+            ['?', '打开本帮助窗口'],
+            ['Esc', '关闭当前弹层'],
+          ];
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
