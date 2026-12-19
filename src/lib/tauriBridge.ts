@@ -494,3 +494,10 @@ export async function removeWatchedFolder(path: string): Promise<string> {
   }
   return path;
 }
+
+export async function createDesktopShortcut(): Promise<string> {
+  if (isTauriEnv()) {
+    return invokeTauri<string>('create_desktop_shortcut');
+  }
+  return '~/Desktop/Velix.desktop';
+}

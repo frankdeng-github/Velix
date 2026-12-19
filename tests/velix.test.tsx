@@ -175,6 +175,10 @@ describe('SettingsModal dual-theme toggle', () => {
     expect(onUpdateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ theme: 'optical' })
     );
+
+    expect(
+      screen.getByRole('button', { name: 'Create Desktop Shortcut' })
+    ).toBeInTheDocument();
   });
 });
 

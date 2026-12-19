@@ -199,3 +199,73 @@ pub fn open_deep_link(
         "rect": parsed.rect,
     }))
 }
+
+#[tauri::command]
+pub fn create_desktop_shortcut() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::var("HOME").map_err(|e| format!("HOME not set: {e}"))?;
+        let desktop_dir = ["Desktop", "桌面"]
+            .iter()
+            .map(|name| std::path::PathBuf::from(&home).join(name))
+            .find(|p| p.is_dir())
+            .unwrap_or_else(|| std::path::PathBuf::from(&home).join("Desktop"));
+        std::fs::create_dir_all(&desktop_dir).map_err(|e| e.to_string())?;
+        let dest = desktop_dir.join("Velix.desktop");
+        let content = "[Desktop Entry]\n\
+Version=1.0\n\
+Type=Application\n\
+Name=Velix\n\
+Comment=Local-first PDF reading and Markdown extraction workbench\n\
+Exec=velix-tauri\n\
+Icon=/usr/share/icons/hicolor/128x128/apps/velix-tauri.png\n\
+Terminal=false\n\
+Categories=Office;\n\
+StartupNotify=true\n\
+StartupWMClass=velix-tauri\n";
+        std::fs::write(&dest, content).map_err(|e| e.to_string())?;
+        let mut perms = std::fs::metadata(&dest).map_err(|e| e.to_string())?.permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&dest, perms).map_err(|e| e.to_string())?;
+        Ok(dest.to_string_lossy().to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let app_path = exe
+            .ancestors()
+            .find(|p| p.extension().and_then(|s| s.to_str()) == Some("app"))
+            .ok_or_else(|| "Not running inside a .app bundle".to_string())?;
+        let script = format!(
+            "tell application \"Finder\" to make new alias file to POSIX file \"{}\" at desktop",
+            app_path.display()
+        );
+        let status = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok("~/Desktop/Velix".to_string())
+        } else {
+            Err("osascript failed to create Desktop alias".to_string())
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let script = format!(
+            "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Velix.lnk'); $s.TargetPath = '{}'; $s.Save()",
+            exe.display()
+        );
+        let status = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok("Desktop\\Velix.lnk".to_string())
+        } else {
+            Err("PowerShell failed to create Desktop shortcut".to_string())
+        }
+    }
+}

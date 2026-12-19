@@ -177,11 +177,12 @@ pub fn platform_pdfium_filename() -> &'static str {
 }
 
 /// Locate the PDFium shared library dynamically:
-/// 1. `VELIX_PDFIUM_PATH` environment variable
-/// 2. `<cwd>/src-tauri/resources/pdfium/<platform-lib>`
-/// 3. `<workspace_root>/src-tauri/resources/pdfium/<platform-lib>` (relative to manifest dir)
-/// 4. `<exe_dir>/resources/pdfium/<platform-lib>` or `<exe_dir>/<platform-lib>`
-pub fn resolve_pdfium_path() -> Result<PathBuf> {
+/// 1. `VELIX_PDFIUM_PATH` environment variable (if file exists)
+/// 2. Explicit `resource_dir` hint (`resources/pdfium/<lib>`, `pdfium/<lib>`, `<lib>`)
+/// 3. `<cwd>/src-tauri/resources/pdfium/<platform-lib>`
+/// 4. `<workspace_root>/src-tauri/resources/pdfium/<platform-lib>` (relative to manifest dir)
+/// 5. Relative to `current_exe()` (direct, macOS `.app/Contents/Resources`, Linux `../lib/*`)
+pub fn resolve_pdfium_path_with_hint(resource_dir: Option<&Path>) -> Result<PathBuf> {
     let lib_name = platform_pdfium_filename();
 
     if let Ok(val) = std::env::var("VELIX_PDFIUM_PATH") {
@@ -192,6 +193,11 @@ pub fn resolve_pdfium_path() -> Result<PathBuf> {
     }
 
     let mut candidates = Vec::new();
+    if let Some(res_dir) = resource_dir {
+        candidates.push(res_dir.join("resources/pdfium").join(lib_name));
+        candidates.push(res_dir.join("pdfium").join(lib_name));
+        candidates.push(res_dir.join(lib_name));
+    }
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join("src-tauri/resources/pdfium").join(lib_name));
     }
@@ -205,6 +211,11 @@ pub fn resolve_pdfium_path() -> Result<PathBuf> {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("resources/pdfium").join(lib_name));
             candidates.push(dir.join(lib_name));
+            candidates.push(dir.join("../Resources/resources/pdfium").join(lib_name));
+            candidates.push(dir.join("../Resources").join(lib_name));
+            candidates.push(dir.join("../lib/Velix/resources/pdfium").join(lib_name));
+            candidates.push(dir.join("../lib/velix/resources/pdfium").join(lib_name));
+            candidates.push(dir.join("../lib/velix-tauri/resources/pdfium").join(lib_name));
         }
     }
 
@@ -215,6 +226,11 @@ pub fn resolve_pdfium_path() -> Result<PathBuf> {
     }
 
     Err(PdfError::LibraryNotFound)
+}
+
+/// Locate the PDFium shared library dynamically without an explicit resource directory hint.
+pub fn resolve_pdfium_path() -> Result<PathBuf> {
+    resolve_pdfium_path_with_hint(None)
 }
 
 /// Computes a smart whitespace auto-crop box from an RGBA8 rendered page image,
@@ -735,10 +751,18 @@ pub struct PdfEngineHandle {
 }
 
 impl PdfEngineHandle {
+    /// Start the dedicated PDFium actor thread using `resolve_pdfium_path_with_hint`.
+    pub fn start_with_resource_dir(
+        max_cache_entries: usize,
+        resource_dir: Option<PathBuf>,
+    ) -> Result<Self> {
+        let path = resolve_pdfium_path_with_hint(resource_dir.as_deref())?;
+        Self::start_with_library_path(path, max_cache_entries)
+    }
+
     /// Start the dedicated PDFium actor thread using `resolve_pdfium_path()`.
     pub fn start(tile_cache_capacity: usize) -> Result<Self> {
-        let path = resolve_pdfium_path()?;
-        Self::start_with_library_path(path, tile_cache_capacity)
+        Self::start_with_resource_dir(tile_cache_capacity, None)
     }
 
     /// Start the dedicated PDFium actor thread with an explicit library path.
@@ -1136,5 +1160,45 @@ impl PdfEngineHandle {
             guard.stopped = true;
             self.state.1.notify_all();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn resolves_pdfium_from_resource_dir_hint_layouts() {
+        let lib_name = platform_pdfium_filename();
+
+        // <resource_dir>/resources/pdfium/<lib>
+        let dir1 = tempfile::tempdir().expect("tempdir");
+        let p1 = dir1.path().join("resources/pdfium").join(lib_name);
+        fs::create_dir_all(p1.parent().unwrap()).expect("mkdir");
+        fs::write(&p1, b"stub").expect("write");
+        assert_eq!(
+            resolve_pdfium_path_with_hint(Some(dir1.path())).expect("resolve"),
+            p1
+        );
+
+        // <resource_dir>/pdfium/<lib>
+        let dir2 = tempfile::tempdir().expect("tempdir");
+        let p2 = dir2.path().join("pdfium").join(lib_name);
+        fs::create_dir_all(p2.parent().unwrap()).expect("mkdir");
+        fs::write(&p2, b"stub").expect("write");
+        assert_eq!(
+            resolve_pdfium_path_with_hint(Some(dir2.path())).expect("resolve"),
+            p2
+        );
+
+        // <resource_dir>/<lib>
+        let dir3 = tempfile::tempdir().expect("tempdir");
+        let p3 = dir3.path().join(lib_name);
+        fs::write(&p3, b"stub").expect("write");
+        assert_eq!(
+            resolve_pdfium_path_with_hint(Some(dir3.path())).expect("resolve"),
+            p3
+        );
     }
 }
