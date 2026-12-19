@@ -1,0 +1,196 @@
+/* Velix Design Tokens — Single source of truth: DESIGN.md
+ * Light primary: Andean Overcast (07:10)
+ * Dark Day-1:    Andean Rain Dusk (18:30)
+ * Rules: ZERO transition: all, ZERO scale(0), ZERO perpetual infinite loops.
+ */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #E6E9EE;
+  --bg-surface: #F4F6F8;
+  --bg-surface-elevated: #ECEFF3;
+  --bg-paper: #FFFFFF;
+  --border-grout: #C7CFD9;
+  --text-primary: #141923;
+  --text-secondary: #4F5B6E;
+  --accent-primary: #1E2D4C;
+  --accent-primary-fg: #F4F6F8;
+  --accent-extract: #C84B31;
+  --accent-extract-bg: rgba(200, 75, 49, 0.08);
+  --accent-pin: #B87D14;
+  --accent-pin-bg: rgba(184, 125, 20, 0.14);
+  --accent-verified: #2E6F5E;
+  --accent-verified-bg: rgba(46, 111, 94, 0.10);
+  --paper-filter: none;
+  --overlay-backdrop: rgba(20, 25, 35, 0.38);
+
+  /* Typography */
+  --font-display: "Barlow Condensed", "DIN Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* Emil Motion & Interaction Tokens (DESIGN.md Part B) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --duration-instant: 0ms;
+  --duration-micro: 120ms;
+  --duration-overlay: 200ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #131720;
+  --bg-surface: #1B212E;
+  --bg-surface-elevated: #222938;
+  --bg-paper: #1F2532;
+  --border-grout: rgba(226, 232, 240, 0.12);
+  --text-primary: #E8ECF2;
+  --text-secondary: #8E9AAF;
+  --accent-primary: #7A9CE0;
+  --accent-primary-fg: #131720;
+  --accent-extract: #E05D44;
+  --accent-extract-bg: rgba(224, 93, 68, 0.14);
+  --accent-pin: #E5A93B;
+  --accent-pin-bg: rgba(229, 169, 59, 0.18);
+  --accent-verified: #46A088;
+  --accent-verified-bg: rgba(70, 160, 136, 0.14);
+  --paper-filter: none;
+  --overlay-backdrop: rgba(8, 10, 15, 0.62);
+}
+
+:root[data-theme="optical"] {
+  color-scheme: dark;
+  --bg-canvas: #131720;
+  --bg-surface: #1B212E;
+  --bg-surface-elevated: #222938;
+  --bg-paper: #1F2532;
+  --border-grout: rgba(226, 232, 240, 0.12);
+  --text-primary: #E8ECF2;
+  --text-secondary: #8E9AAF;
+  --accent-primary: #7A9CE0;
+  --accent-primary-fg: #131720;
+  --accent-extract: #E05D44;
+  --accent-extract-bg: rgba(224, 93, 68, 0.14);
+  --accent-pin: #E5A93B;
+  --accent-pin-bg: rgba(229, 169, 59, 0.18);
+  --accent-verified: #46A088;
+  --accent-verified-bg: rgba(70, 160, 136, 0.14);
+  --paper-filter: invert(0.88) hue-rotate(180deg) brightness(0.95) contrast(0.92);
+  --overlay-backdrop: rgba(8, 10, 15, 0.62);
+}
+
+/* Signature 45-degree chamfered corner clip-path */
+.chamfer-45 {
+  clip-path: polygon(
+    10px 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%,
+    0 10px
+  );
+}
+
+.chamfer-45-sm {
+  clip-path: polygon(
+    6px 0,
+    100% 0,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0 100%,
+    0 6px
+  );
+}
+
+/* Telemetry & Tabular Numbers */
+.font-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile button press */
+.velix-btn {
+  transition: transform var(--duration-micro) var(--ease-out),
+              opacity var(--duration-micro) var(--ease-out),
+              background-color var(--duration-micro) var(--ease-out);
+}
+
+.velix-btn:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .velix-btn:hover {
+    background-color: var(--bg-surface-elevated);
+  }
+  .velix-row:hover {
+    background-color: var(--bg-surface-elevated);
+  }
+}
+
+/* Occasional overlay transitions (never scale(0), never >300ms) */
+.velix-dialog-overlay {
+  transition: opacity var(--duration-overlay) var(--ease-out);
+}
+
+.velix-dialog-content {
+  transform: scale(1);
+  transition: transform var(--duration-overlay) var(--ease-out),
+              opacity var(--duration-overlay) var(--ease-out);
+}
+
+.velix-dialog-content[data-state="open"] {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.velix-dialog-content[data-state="closed"] {
+  transform: scale(0.96);
+  opacity: 0;
+}
+
+/* Knowledge Radar (⌘K): STRICTLY 0ms zero animation per DESIGN.md Part B */
+.velix-radar-instant {
+  transition: none;
+  animation: none;
+}
+
+/* Custom scrollbar adapted to color-scheme and contrast */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-grout);
+}
+@media (prefers-contrast: more) {
+  ::-webkit-scrollbar-thumb {
+    background: var(--text-secondary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .velix-btn,
+  .velix-dialog-overlay,
+  .velix-dialog-content {
+    transition: none;
+    animation: none;
+  }
+}

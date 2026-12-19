@@ -1,0 +1,335 @@
+import type {
+  AnnotationRecord,
+  DocumentMeta,
+  ExtractionResult,
+  ModelPack,
+  PinRecord,
+  SearchResponse,
+  VelixSettings,
+  WatchedFolder,
+} from '../types/velix';
+
+const isTauriEnv = (): boolean =>
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+// --- Seeded preview dataset (mirrors DESIGN.md verbatim) ---
+
+export const SAMPLE_DOCS: DocumentMeta[] = [
+  {
+    doc_hash: '7d4c19a8f2e10b66c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6',
+    short_hash: 'b3:7d4c19',
+    title: 'FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning',
+    authors: ['Tri Dao'],
+    year: 2023,
+    page_count: 15,
+    notes_count: 6,
+    doi: '10.48550/arXiv.2307.08691',
+    citekey: 'dao2023flashattention2',
+    bibtex: `@article{dao2023flashattention2,\n  title={FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning},\n  author={Dao, Tri},\n  journal={arXiv preprint arXiv:2307.08691},\n  year={2023}\n}`,
+    file_path: '~/Papers/2023/FlashAttention-2.pdf',
+    route_summary: 'Clean Native',
+    bad_cmap_pages: 0,
+    highlights_count: 6,
+    formulas_count: 2,
+    pins_count: 1,
+  },
+  {
+    doc_hash: '9e2b44c1d8f70a11b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4c7',
+    short_hash: 'b3:9e2b44',
+    title: '大模型推理显存优化与 KV Cache 量化综述',
+    authors: ['陈明远', '林致远'],
+    year: 2025,
+    page_count: 24,
+    notes_count: 9,
+    doi: '10.1000/llm-kv-2025.041',
+    citekey: 'chen2025kvcache',
+    bibtex: `@article{chen2025kvcache,\n  title={大模型推理显存优化与 KV Cache 量化综述},\n  author={陈明远 and 林致远},\n  year={2025}\n}`,
+    file_path: '~/Papers/2025/LLM_KV_Cache_Survey.pdf',
+    route_summary: '2p Bad CMap → Visual',
+    bad_cmap_pages: 2,
+    highlights_count: 7,
+    formulas_count: 4,
+    pins_count: 2,
+  },
+  {
+    doc_hash: '4a1f88d3c9b20e55a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f8',
+    short_hash: 'b3:4a1f88',
+    title: 'Ring Attention with Blockwise Transformers for Near-Infinite Context',
+    authors: ['Hao Liu', 'Matei Zaharia', 'Pieter Abbeel'],
+    year: 2023,
+    page_count: 12,
+    notes_count: 3,
+    doi: '10.48550/arXiv.2310.01889',
+    citekey: 'liu2023ringattention',
+    bibtex: `@article{liu2023ringattention,\n  title={Ring Attention with Blockwise Transformers for Near-Infinite Context},\n  author={Liu, Hao and Zaharia, Matei and Abbeel, Pieter},\n  year={2023}\n}`,
+    file_path: '~/Zotero/storage/AB92KF/RingAttention.pdf',
+    route_summary: 'Clean Native',
+    bad_cmap_pages: 0,
+    highlights_count: 3,
+    formulas_count: 1,
+    pins_count: 0,
+  },
+  {
+    doc_hash: '1c7d55f0e2a40c99d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c1',
+    short_hash: 'b3:1c7d55',
+    title: 'Efficient Memory Management for Large Language Model Serving with PagedAttention',
+    authors: ['Woosuk Kwon', 'Zhuohan Li', 'Siyuan Zhuang', 'Ion Stoica'],
+    year: 2023,
+    page_count: 16,
+    notes_count: 5,
+    doi: '10.1145/3600006.3613165',
+    citekey: 'kwon2023pagedattention',
+    bibtex: `@inproceedings{kwon2023pagedattention,\n  title={Efficient Memory Management for Large Language Model Serving with PagedAttention},\n  author={Kwon, Woosuk and Li, Zhuohan and Zhuang, Siyuan and Stoica, Ion},\n  year={2023}\n}`,
+    file_path: '~/Reports/vLLM_PagedAttention.pdf',
+    route_summary: 'Clean Native',
+    bad_cmap_pages: 0,
+    highlights_count: 5,
+    formulas_count: 1,
+    pins_count: 1,
+  },
+];
+
+export const SAMPLE_WATCHED_FOLDERS: WatchedFolder[] = [
+  { path: '~/Papers', doc_count: 890, read_only: false },
+  { path: '~/Zotero/storage', doc_count: 544, read_only: true },
+  { path: '~/Reports', doc_count: 48, read_only: false },
+];
+
+export const SAMPLE_MODEL_PACKS: ModelPack[] = [
+  {
+    id: 'rt-doclayout',
+    name: 'RT-DocLayout / PP-DocLayoutV3',
+    size_label: '33M',
+    license: 'Apache-2.0',
+    role: 'Layout & reading-order detection',
+    installed: false,
+  },
+  {
+    id: 'paddleocr-vl-1.8',
+    name: 'PaddleOCR-VL-1.8',
+    size_label: '0.9B',
+    license: 'Apache-2.0',
+    role: 'Dense formula, table & CJK OCR',
+    installed: false,
+  },
+  {
+    id: 'glm-ocr',
+    name: 'GLM-OCR',
+    size_label: '0.9B',
+    license: 'MIT',
+    role: 'Multilingual document vision OCR',
+    installed: false,
+  },
+  {
+    id: 'lightonocr-2',
+    name: 'LightOnOCR-2',
+    size_label: '1B',
+    license: 'Apache-2.0',
+    role: 'End-to-end page-to-Markdown',
+    installed: false,
+  },
+  {
+    id: 'texo',
+    name: 'Texo',
+    size_label: '20M',
+    license: 'Apache-2.0',
+    role: 'Fast cropped equation → LaTeX',
+    installed: false,
+  },
+];
+
+export const SAMPLE_PIN: PinRecord = {
+  id: 'pin-fig2',
+  doc_hash: SAMPLE_DOCS[0].doc_hash,
+  page: 4,
+  label: 'Fig. 2',
+  rect: { x: 0.12, y: 0.24, width: 0.76, height: 0.22 },
+  deep_link: 'velix://open?doc=b3:7d4c19&page=4&rect=72,190,460,174',
+};
+
+export const SAMPLE_EXTRACTION: ExtractionResult = {
+  markdown: `$$\n\\mathbf{O}_i^{(j)} = \\operatorname{diag}(\\ell_i^{(j)})^{-1} \\tilde{\\mathbf{O}}_i^{(j)}\n$$\n\n[p.7](velix://open?doc=b3:7d4c19&page=7&rect=312,418,214,68)`,
+  latex: `\\mathbf{O}_i^{(j)} = \\operatorname{diag}(\\ell_i^{(j)})^{-1} \\tilde{\\mathbf{O}}_i^{(j)}`,
+  gfm_table: `| Metric | FlashAttention | FlashAttention-2 |\n| --- | --- | --- |\n| Occupancy | 1× warp split | 2× seq split |\n| Non-matmul FLOPs | 1.0× | 0.62× |\n| Throughput (A100) | 124 TFLOPs/s | 225 TFLOPs/s |`,
+  quote: `> We rescale the output only at the very end of the inner loop, reducing non-matmul FLOPs and improving SRAM locality (Figure 2).\n>\n> — [FlashAttention-2, p.7](velix://open?doc=b3:7d4c19&page=7&rect=312,418,214,68)`,
+  kind: 'Formula',
+  tier: 'Native',
+  engine_label: 'Native / PaddleOCR-VL-1.8',
+  elapsed_ms: 380,
+  deep_link: 'velix://open?doc=b3:7d4c19&page=7&rect=312,418,214,68',
+  rect_label: '214 × 68 pt · Eq',
+};
+
+export const SAMPLE_ANNOTATIONS: AnnotationRecord[] = [
+  {
+    id: 'ann-1',
+    doc_hash: SAMPLE_DOCS[0].doc_hash,
+    page: 7,
+    kind: 'Highlight',
+    color: 'Ochre',
+    rect: { x: 0.08, y: 0.32, width: 0.39, height: 0.04 },
+    text: 'As illustrated in Figure 2, partitioning along the sequence length dimension increases warp occupancy.',
+    deep_link: 'velix://open?doc=b3:7d4c19&page=7&rect=48,254,236,32',
+    updated_at: '2026-12-19T09:12:00Z',
+  },
+  {
+    id: 'ann-2',
+    doc_hash: SAMPLE_DOCS[0].doc_hash,
+    page: 7,
+    kind: 'FormulaExtract',
+    color: 'Terracotta',
+    rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
+    text: SAMPLE_EXTRACTION.latex ?? '',
+    deep_link: SAMPLE_EXTRACTION.deep_link,
+    updated_at: '2026-12-19T09:18:00Z',
+  },
+];
+
+export const DEFAULT_SETTINGS: VelixSettings = {
+  theme: 'light',
+  auto_crop: true,
+  byok_endpoint: 'https://api.openai.com/v1',
+  byok_model: 'gpt-4o-mini',
+  byok_api_key: '',
+  obsidian_export_dir: '~/Obsidian/Literature',
+};
+
+export function buildObsidianPreview(doc: DocumentMeta, annotations: AnnotationRecord[]): string {
+  const authorList = doc.authors.map((a) => `  - "${a}"`).join('\n');
+  const noteLines = annotations
+    .filter((a) => a.doc_hash === doc.doc_hash)
+    .map((a) =>
+      a.kind === 'FormulaExtract'
+        ? `### p.${a.page} · Formula\n$$\n${a.text}\n$$\n[p.${a.page}](${a.deep_link})`
+        : `### p.${a.page} · Highlight\n> ${a.text}\n[p.${a.page}](${a.deep_link})`
+    )
+    .join('\n\n');
+
+  return `---
+title: "${doc.title}"
+authors:
+${authorList}
+year: ${doc.year}
+citekey: ${doc.citekey ?? 'unknown'}
+doi: "${doc.doi ?? ''}"
+doc_hash: ${doc.short_hash}
+---
+
+## Excerpts (${doc.highlights_count} highlights · ${doc.formulas_count} formulas · ${doc.pins_count} pins)
+
+${noteLines || '_No excerpts yet._'}
+`;
+}
+
+export async function listVaultDocs(): Promise<DocumentMeta[]> {
+  if (isTauriEnv()) {
+    return invokeTauri<DocumentMeta[]>('list_vault_docs');
+  }
+  return SAMPLE_DOCS;
+}
+
+export async function searchLibrary(query: string, notesOnly = false): Promise<SearchResponse> {
+  if (isTauriEnv()) {
+    return invokeTauri<SearchResponse>('search_library', { query, notesOnly });
+  }
+  const q = query.trim().toLowerCase();
+  const baseHits = SAMPLE_DOCS.flatMap((doc) => {
+    const snippet =
+      doc.short_hash === 'b3:7d4c19'
+        ? 'Tiling Q, K, V blocks into SRAM avoids HBM round-trips and reduces non-matmul FLOPs by deferring output rescaling (Figure 2).'
+        : doc.short_hash === 'b3:9e2b44'
+          ? '针对长序列推理中的 SRAM 显存分块与 KV Cache 分组量化策略进行对比分析。'
+          : doc.short_hash === 'b3:4a1f88'
+            ? 'NOTE: Blockwise attention overlaps communication with compute across devices for near-infinite context windows.'
+            : 'Virtual memory paging for KV cache blocks eliminates external fragmentation during continuous batching.';
+    return [
+      {
+        doc_hash: doc.doc_hash,
+        short_hash: doc.short_hash,
+        title: doc.title,
+        authors: doc.authors,
+        year: doc.year,
+        page: doc.short_hash === 'b3:9e2b44' ? 12 : 7,
+        kind: (doc.short_hash === 'b3:4a1f88' ? 'note' : 'text') as 'text' | 'note' | 'formula' | 'table',
+        snippet,
+        deep_link: `velix://open?doc=${doc.short_hash}&page=${doc.short_hash === 'b3:9e2b44' ? 12 : 7}`,
+        score: doc.short_hash === 'b3:7d4c19' ? 0.98 : 0.84,
+      },
+    ];
+  });
+
+  const filtered = baseHits.filter((hit) => {
+    if (notesOnly && hit.kind !== 'note') return false;
+    if (!q) return true;
+    const hay = `${hit.title} ${hit.authors.join(' ')} ${hit.snippet} ${hit.year}`.toLowerCase();
+    return q.split(/\s+/).some((tok) => hay.includes(tok));
+  });
+
+  return {
+    query,
+    hits: filtered,
+    total_hits: filtered.length === 4 && !notesOnly && !q ? 23 : filtered.length,
+    total_docs: 1482,
+    elapsed_ms: 14,
+  };
+}
+
+export async function listModelPacks(): Promise<ModelPack[]> {
+  if (isTauriEnv()) {
+    return invokeTauri<ModelPack[]>('list_model_packs');
+  }
+  return SAMPLE_MODEL_PACKS;
+}
+
+export async function downloadModelPack(packId: string): Promise<ModelPack> {
+  if (isTauriEnv()) {
+    return invokeTauri<ModelPack>('download_model_pack', { packId });
+  }
+  const found = SAMPLE_MODEL_PACKS.find((p) => p.id === packId);
+  if (!found) throw new Error(`Unknown model pack: ${packId}`);
+  return { ...found, installed: true, progress: 100 };
+}
+
+export async function getSettings(): Promise<VelixSettings> {
+  if (isTauriEnv()) {
+    return invokeTauri<VelixSettings>('get_settings');
+  }
+  try {
+    const raw = localStorage.getItem('velix.settings');
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_SETTINGS;
+}
+
+export async function saveSettings(settings: VelixSettings): Promise<void> {
+  if (isTauriEnv()) {
+    return invokeTauri<void>('save_settings', { settings });
+  }
+  try {
+    localStorage.setItem('velix.settings', JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function extractRegionMarkdown(
+  docHash: string,
+  page: number,
+  rectLabel: string
+): Promise<ExtractionResult> {
+  if (isTauriEnv()) {
+    return invokeTauri<ExtractionResult>('extract_region_markdown', {
+      docHash,
+      page,
+      rectLabel,
+    });
+  }
+  return { ...SAMPLE_EXTRACTION, rect_label: rectLabel };
+}

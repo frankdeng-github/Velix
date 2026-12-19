@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/velix-core",
+    "crates/velix-pdf",
+    "crates/velix-annotations",
+    "crates/velix-index",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "1.0"
+uuid = { version = "1.10", features = ["v4", "serde"] }
+url = "2.5"
