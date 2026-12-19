@@ -132,15 +132,15 @@ impl AnnotationStore {
     /// Lists all annotations sorted deterministically by `(page_index, created_at_ms, id)`.
     pub fn list_annotations(&self) -> StoreResult<Vec<AnnotationRecord>> {
         let mut out = Vec::new();
-        for (_k, v) in self
+        for v in self
             .annotations_map()
             .get_deep_value()
             .into_map()
             .unwrap_or_default()
-            .iter()
+            .values()
         {
             if let LoroValue::String(s) = v {
-                let rec: AnnotationRecord = serde_json::from_str(&s)?;
+                let rec: AnnotationRecord = serde_json::from_str(s)?;
                 out.push(rec);
             }
         }
@@ -156,15 +156,15 @@ impl AnnotationStore {
     /// Lists all pins sorted deterministically by `(page_index, created_at_ms, id)`.
     pub fn list_pins(&self) -> StoreResult<Vec<PinRecord>> {
         let mut out = Vec::new();
-        for (_k, v) in self
+        for v in self
             .pins_map()
             .get_deep_value()
             .into_map()
             .unwrap_or_default()
-            .iter()
+            .values()
         {
             if let LoroValue::String(s) = v {
-                let pin: PinRecord = serde_json::from_str(&s)?;
+                let pin: PinRecord = serde_json::from_str(s)?;
                 out.push(pin);
             }
         }

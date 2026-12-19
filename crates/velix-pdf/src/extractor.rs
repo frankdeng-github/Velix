@@ -33,7 +33,7 @@ impl NativeExtractor {
     }
 
     /// Filter page characters inside `rect` (or all visible chars if `rect` is `None`).
-    pub fn chars_in_region<'a>(chars: &'a [PageChar], rect: Option<NormalizedRect>) -> Vec<&'a PageChar> {
+    pub fn chars_in_region(chars: &[PageChar], rect: Option<NormalizedRect>) -> Vec<&PageChar> {
         chars
             .iter()
             .filter(|c| !c.is_hidden)

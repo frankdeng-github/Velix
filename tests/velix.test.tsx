@@ -9,7 +9,9 @@ import {
   SAMPLE_DOCS,
   SAMPLE_MODEL_PACKS,
   SAMPLE_WATCHED_FOLDERS,
+  addWatchedFolder,
   buildObsidianPreview,
+  openPdf,
 } from '../src/lib/tauriBridge';
 import { TileRenderer, decodeTileResponse } from '../src/lib/webglTileRenderer';
 import { PrefetchScheduler } from '../src/lib/prefetchScheduler';
@@ -198,5 +200,15 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(plan.pagesToPrefetch).toContain(8);
     expect(plan.pagesToPrefetch).toContain(9);
     expect(plan.pagesToPrefetch).toContain(10);
+  });
+
+  it('supports openPdf and addWatchedFolder bridge fallback in browser mode', async () => {
+    const doc = await openPdf('/example/papers/Attention.pdf');
+    expect(doc.title).toBe('Attention');
+    expect(doc.file_path).toBe('/example/papers/Attention.pdf');
+
+    const folder = await addWatchedFolder('/example/zotero', true);
+    expect(folder.read_only).toBe(true);
+    expect(folder.path).toBe('/example/zotero');
   });
 });

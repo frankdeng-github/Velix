@@ -328,8 +328,48 @@ export async function extractRegionMarkdown(
     return invokeTauri<ExtractionResult>('extract_region_markdown', {
       docHash,
       page,
-      rectLabel,
+      rect: { x: 0.52, y: 0.52, width: 0.36, height: 0.09 },
     });
   }
   return { ...SAMPLE_EXTRACTION, rect_label: rectLabel };
+}
+
+export async function openPdf(path: string): Promise<DocumentMeta> {
+  if (isTauriEnv()) {
+    return invokeTauri<DocumentMeta>('open_pdf', { path });
+  }
+  const existing = SAMPLE_DOCS[0];
+  return {
+    ...existing,
+    file_path: path,
+    title: path.split('/').pop()?.replace(/\.pdf$/i, '') || existing.title,
+  };
+}
+
+export async function getPageTile(
+  docHash: string,
+  page: number,
+  width: number,
+  height: number
+): Promise<ArrayBuffer | null> {
+  if (!isTauriEnv()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ArrayBuffer>('get_page_tile', { docHash, page, width, height });
+}
+
+export async function addWatchedFolder(
+  path: string,
+  readOnly = false
+): Promise<WatchedFolder> {
+  if (isTauriEnv()) {
+    return invokeTauri<WatchedFolder>('add_watched_folder', { path, readOnly });
+  }
+  return { path, doc_count: 0, read_only: readOnly };
+}
+
+export async function removeWatchedFolder(path: string): Promise<string> {
+  if (isTauriEnv()) {
+    return invokeTauri<string>('remove_watched_folder', { path });
+  }
+  return path;
 }

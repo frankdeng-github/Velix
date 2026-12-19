@@ -5168,6 +5168,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "velix-annotations",
  "velix-core",
  "velix-index",

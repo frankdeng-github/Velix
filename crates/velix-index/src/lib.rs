@@ -8,8 +8,8 @@ pub mod watcher;
 
 pub use db::{DbError, DbResult, IndexDb};
 pub use search::{
-    HybridSearchBackend, IndexDocument, IndexKind, SearchError, SearchResult, TantivyBackend,
-    VisualPatchIndex,
+    DetailedSearchHit, DetailedSearchResponse, HybridSearchBackend, IndexDocument, IndexKind,
+    SearchError, SearchResult, TantivyBackend, VisualPatchIndex,
 };
 pub use settings::{AppSettings, SettingsStore};
 pub use tokenizer::JiebaTokenizer;
