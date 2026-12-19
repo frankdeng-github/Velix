@@ -2,7 +2,7 @@ import React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { toast } from 'sonner';
-import { createDesktopShortcut } from '../lib/tauriBridge';
+import { DEFAULT_UPDATE_ENDPOINT, createDesktopShortcut } from '../lib/tauriBridge';
 import { formatModelPackRole, formatThemeLabel, useI18n } from '../lib/i18n';
 import type { LanguageMode, ModelPack, ThemeMode, UpdateCheckResult, VelixSettings } from '../types/velix';
 
@@ -195,9 +195,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   color: 'var(--text-primary)',
                 }}
               />
-              <p className="m-0 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
-                {t('update.endpointHint')}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="m-0 text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                  {t('update.endpointHint')}
+                </p>
+                {settings.update_endpoint !== DEFAULT_UPDATE_ENDPOINT && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ ...settings, update_endpoint: DEFAULT_UPDATE_ENDPOINT })
+                    }
+                    className="shrink-0 cursor-pointer text-[10px] underline"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    {t('update.resetEndpoint')}
+                  </button>
+                )}
+              </div>
             </section>
 
             {/* Desktop Shortcut */}

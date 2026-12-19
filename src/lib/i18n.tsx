@@ -82,6 +82,7 @@ export type MessageKey =
   | 'update.autoCheck'
   | 'update.endpointLabel'
   | 'update.endpointHint'
+  | 'update.resetEndpoint'
   | 'update.checkNow'
   | 'update.checking'
   | 'update.upToDate'
@@ -163,6 +164,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.autoCheck': '启动时自动检查更新',
     'update.endpointLabel': '更新源地址',
     'update.endpointHint': '支持 Forgejo/GitHub Releases API、Tauri latest.json 或本地 file:// 清单。',
+    'update.resetEndpoint': '恢复默认',
     'update.checkNow': '检查更新',
     'update.checking': '正在检查…',
     'update.upToDate': '已是最新版本',
@@ -243,6 +245,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.autoCheck': '启动时自动检查 / Auto-check on startup',
     'update.endpointLabel': '更新源 / Endpoint',
     'update.endpointHint': '支持 Forgejo/GitHub API、latest.json 或 file://。',
+    'update.resetEndpoint': '恢复默认 Reset',
     'update.checkNow': '检查更新 / Check Now',
     'update.checking': '检查中 / Checking…',
     'update.upToDate': '已是最新 / Up to date',
@@ -324,6 +327,7 @@ export const MESSAGES: Record<LanguageMode, Record<MessageKey, string>> = {
     'update.autoCheck': 'Auto-check on startup',
     'update.endpointLabel': 'Update endpoint',
     'update.endpointHint': 'Supports Forgejo/GitHub Releases API, Tauri latest.json, or local file:// manifest.',
+    'update.resetEndpoint': 'Reset',
     'update.checkNow': 'Check for Updates',
     'update.checking': 'Checking…',
     'update.upToDate': 'Up to date',

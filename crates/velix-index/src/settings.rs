@@ -11,8 +11,11 @@ fn default_auto_check_updates() -> bool {
     true
 }
 
+const LEGACY_FORGEJO_ENDPOINT: &str =
+    "http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest";
+
 fn default_update_endpoint() -> String {
-    "http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest".to_string()
+    "https://api.github.com/repos/frankdeng-github/Velix/releases/latest".to_string()
 }
 
 /// Local JSON settings persisted at `<data_dir>/settings.json`.
@@ -74,7 +77,13 @@ impl SettingsStore {
             return Ok(AppSettings::default());
         }
         let data = fs::read_to_string(&self.path)?;
-        serde_json::from_str(&data).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+        let mut parsed: AppSettings = serde_json::from_str(&data)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let trimmed = parsed.update_endpoint.trim();
+        if trimmed.is_empty() || trimmed == LEGACY_FORGEJO_ENDPOINT {
+            parsed.update_endpoint = default_update_endpoint();
+        }
+        Ok(parsed)
     }
 
     pub fn save(&self, settings: &AppSettings) -> io::Result<()> {
@@ -112,9 +121,33 @@ mod tests {
         assert!(parsed.auto_check_updates);
         assert_eq!(
             parsed.update_endpoint,
-            "http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest"
+            "https://api.github.com/repos/frankdeng-github/Velix/releases/latest"
         );
         assert_eq!(parsed.skipped_version, None);
+    }
+
+    #[test]
+    fn legacy_loopback_endpoint_migrates_to_github_releases() {
+        let dir = tempdir().unwrap();
+        let store = SettingsStore::open(Some(dir.path()));
+        let legacy = AppSettings {
+            update_endpoint: LEGACY_FORGEJO_ENDPOINT.to_string(),
+            ..AppSettings::default()
+        };
+        store.save(&legacy).unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(
+            loaded.update_endpoint,
+            "https://api.github.com/repos/frankdeng-github/Velix/releases/latest"
+        );
+
+        let custom = AppSettings {
+            update_endpoint: "file:///custom/latest.json".to_string(),
+            ..AppSettings::default()
+        };
+        store.save(&custom).unwrap();
+        let loaded_custom = store.load().unwrap();
+        assert_eq!(loaded_custom.update_endpoint, "file:///custom/latest.json");
     }
 
     #[test]
