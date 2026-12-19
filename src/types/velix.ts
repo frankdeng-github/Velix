@@ -125,6 +125,31 @@ export interface VelixSettings {
   byok_model: string;
   byok_api_key: string;
   obsidian_export_dir: string;
+  auto_check_updates?: boolean;
+  update_endpoint?: string;
+  skipped_version?: string | null;
+}
+
+export interface UpdateCheckResult {
+  has_update: boolean;
+  skipped: boolean;
+  current_version: string;
+  latest_version?: string | null;
+  release_name?: string | null;
+  release_notes?: string | null;
+  published_at?: string | null;
+  release_url?: string | null;
+  download_url?: string | null;
+  asset_name?: string | null;
+  error?: string | null;
+}
+
+export interface UpdateInstallResult {
+  launched: boolean;
+  method: string;
+  message: string;
+  fallback_command?: string | null;
+  downloaded_path?: string | null;
 }
 
 export interface TileFrame {

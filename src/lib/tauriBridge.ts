@@ -5,6 +5,8 @@ import type {
   ModelPack,
   PinRecord,
   SearchResponse,
+  UpdateCheckResult,
+  UpdateInstallResult,
   VelixSettings,
   WatchedFolder,
 } from '../types/velix';
@@ -204,6 +206,9 @@ export const DEFAULT_SETTINGS: VelixSettings = {
   byok_model: 'gpt-4o-mini',
   byok_api_key: '',
   obsidian_export_dir: '~/Obsidian/Literature',
+  auto_check_updates: true,
+  update_endpoint: 'http://127.0.0.1:13000/api/v1/repos/frank/Velix/releases/latest',
+  skipped_version: null,
 };
 
 export function buildObsidianPreview(doc: DocumentMeta, annotations: AnnotationRecord[]): string {
@@ -478,6 +483,9 @@ export interface RawRustSettings {
   byok_model?: string | null;
   byok_api_key?: string | null;
   obsidian_export_folder?: string | null;
+  auto_check_updates?: boolean;
+  update_endpoint?: string | null;
+  skipped_version?: string | null;
 }
 
 export function normalizeSearchHit(raw: RawRustSearchHit) {
@@ -522,6 +530,9 @@ export function normalizeSettingsFromRust(raw: RawRustSettings): VelixSettings {
     byok_model: raw.byok_model ?? DEFAULT_SETTINGS.byok_model,
     byok_api_key: raw.byok_api_key ?? '',
     obsidian_export_dir: raw.obsidian_export_folder ?? DEFAULT_SETTINGS.obsidian_export_dir,
+    auto_check_updates: raw.auto_check_updates ?? DEFAULT_SETTINGS.auto_check_updates,
+    update_endpoint: raw.update_endpoint ?? DEFAULT_SETTINGS.update_endpoint,
+    skipped_version: raw.skipped_version ?? null,
   };
 }
 
@@ -534,6 +545,9 @@ export function serializeSettingsForRust(settings: VelixSettings): RawRustSettin
     byok_model: settings.byok_model || null,
     byok_api_key: settings.byok_api_key || null,
     obsidian_export_folder: settings.obsidian_export_dir || null,
+    auto_check_updates: settings.auto_check_updates ?? true,
+    update_endpoint: settings.update_endpoint || DEFAULT_SETTINGS.update_endpoint,
+    skipped_version: settings.skipped_version ?? null,
   };
 }
 
@@ -621,4 +635,39 @@ export async function pickFolder(): Promise<string | null> {
 export async function getStartupPdfPath(): Promise<string | null> {
   if (!isTauriEnv()) return null;
   return invokeTauri<string | null>('get_startup_pdf_path');
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriEnv()) return '0.1.0';
+  return invokeTauri<string>('get_app_version');
+}
+
+export async function checkForUpdates(force = false): Promise<UpdateCheckResult> {
+  if (!isTauriEnv()) {
+    return {
+      has_update: false,
+      skipped: false,
+      current_version: '0.1.0',
+    };
+  }
+  return invokeTauri<UpdateCheckResult>('check_for_updates', { force });
+}
+
+export async function installUpdate(
+  downloadUrl?: string | null,
+  releaseUrl?: string | null,
+  assetName?: string | null
+): Promise<UpdateInstallResult> {
+  if (!isTauriEnv()) {
+    return {
+      launched: false,
+      method: 'browser',
+      message: 'Desktop installer is only available in the Tauri app.',
+    };
+  }
+  return invokeTauri<UpdateInstallResult>('install_update', {
+    downloadUrl: downloadUrl ?? null,
+    releaseUrl: releaseUrl ?? null,
+    assetName: assetName ?? null,
+  });
 }

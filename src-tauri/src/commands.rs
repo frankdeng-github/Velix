@@ -274,3 +274,41 @@ StartupWMClass=velix-tauri\n";
         }
     }
 }
+
+#[tauri::command]
+pub fn get_app_version() -> String {
+    crate::updater::CURRENT_VERSION.to_string()
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    state: State<'_, AppState>,
+    force: Option<bool>,
+) -> Result<crate::updater::UpdateCheckResult, String> {
+    let settings = state.get_settings().map_err(|e| e.to_string())?;
+    let endpoint = settings.update_endpoint;
+    let skipped = settings.skipped_version;
+    let force_flag = force.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::updater::check_for_updates(&endpoint, skipped.as_deref(), force_flag)
+    })
+    .await
+    .map_err(|e| format!("update check task failed: {e}"))
+}
+
+#[tauri::command]
+pub async fn install_update(
+    download_url: Option<String>,
+    release_url: Option<String>,
+    asset_name: Option<String>,
+) -> Result<crate::updater::UpdateInstallResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::updater::download_and_apply_update(
+            download_url.as_deref(),
+            release_url.as_deref(),
+            asset_name.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("update install task failed: {e}"))?
+}

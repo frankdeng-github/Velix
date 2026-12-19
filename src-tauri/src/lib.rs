@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod state;
+pub mod updater;
 
 use state::AppState;
 use tauri::http::{header::CONTENT_TYPE, Response, StatusCode};
@@ -60,6 +61,9 @@ pub fn run() {
             commands::save_settings,
             commands::open_deep_link,
             commands::create_desktop_shortcut,
+            commands::get_app_version,
+            commands::check_for_updates,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Velix");
