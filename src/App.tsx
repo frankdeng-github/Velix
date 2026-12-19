@@ -202,9 +202,10 @@ export const App: React.FC = () => {
   );
 
   const handleExtractRegion = useCallback(
-    async (rect: NormalizedRect, rectLabel: string) => {
+    async (rect: NormalizedRect, rectLabel: string, targetPage?: number) => {
+      const p = targetPage ?? page;
       try {
-        const res = await extractRegionMarkdown(activeDoc.doc_hash, page, rectLabel, rect);
+        const res = await extractRegionMarkdown(activeDoc.doc_hash, p, rectLabel, rect);
         setExtraction(res);
       } catch {
         toast.error('提取区域失败');
@@ -251,6 +252,10 @@ export const App: React.FC = () => {
           onPickPdf={() => void handlePickAndOpenPdf()}
           onPickFolder={() => void handleAddWatchedFolder()}
           onOpenRecent={(doc) => {
+            setIsDemoMode(false);
+            setPin(null);
+            setPinPreviewUrl(null);
+            setExtraction(null);
             setActiveDocHash(doc.doc_hash);
             setPage(1);
             setView('reader');
@@ -289,7 +294,7 @@ export const App: React.FC = () => {
           onToggleAutoCrop={handleToggleAutoCrop}
           onOpenPdfPath={(p) => void handleOpenPdfPath(p)}
           onPinRegion={handlePinRegion}
-          onExtractRegion={(r, label) => void handleExtractRegion(r, label)}
+          onExtractRegion={(r, label, targetPage) => void handleExtractRegion(r, label, targetPage)}
           onCloseExtraction={() => setExtraction(null)}
         />
       ) : (
@@ -300,6 +305,10 @@ export const App: React.FC = () => {
           selectedDocHash={activeDocHash}
           onSelectDoc={(doc) => setActiveDocHash(doc.doc_hash)}
           onOpenReader={(doc) => {
+            setIsDemoMode(false);
+            setPin(null);
+            setPinPreviewUrl(null);
+            setExtraction(null);
             setActiveDocHash(doc.doc_hash);
             setPage(1);
             setView('reader');

@@ -17,11 +17,13 @@ import {
   SAMPLE_WATCHED_FOLDERS,
   addWatchedFolder,
   buildObsidianPreview,
+  flattenOutline,
   normalizeSearchHit,
   normalizeSettingsFromRust,
   openPdf,
   serializeSettingsForRust,
 } from '../src/lib/tauriBridge';
+import { computePageMetrics, computeVisiblePageRange } from '../src/lib/pageLayout';
 import { TileRenderer, decodeTileResponse } from '../src/lib/webglTileRenderer';
 import { PrefetchScheduler } from '../src/lib/prefetchScheduler';
 import type { DocumentMeta, SearchResponse } from '../src/types/velix';
@@ -470,5 +472,77 @@ describe('WebGL2 → Canvas2D fallback & binary tile decoder', () => {
     expect(screen.queryByText(/FlashAttention-2/)).not.toBeInTheDocument();
     expect(screen.queryByText(/复制 Markdown/)).not.toBeInTheDocument();
     expect(screen.getByText('阅读')).toBeInTheDocument();
+  });
+
+  it('virtualizes 198-page layout window and tracks activePage on scroll', () => {
+    const { layouts, totalHeight } = computePageMetrics(198, undefined, 760);
+    expect(layouts).toHaveLength(198);
+    expect(totalHeight).toBeGreaterThan(198 * 1000);
+
+    const winTop = computeVisiblePageRange(layouts, 0, 800, 2);
+    expect(winTop.activePage).toBe(1);
+    expect(winTop.endIndex - winTop.startIndex + 1).toBeLessThanOrEqual(8);
+
+    const page42Top = layouts[41].top;
+    const win42 = computeVisiblePageRange(layouts, page42Top, 800, 2);
+    expect(win42.activePage).toBe(42);
+    expect(win42.endIndex - win42.startIndex + 1).toBeLessThanOrEqual(8);
+  });
+
+  it('flattens nested outline items and skips null page_index', () => {
+    const flat = flattenOutline([
+      {
+        title: 'Part I',
+        page_index: null,
+        children: [
+          { title: 'Chapter 1', page_index: 0, children: [] },
+          { title: 'Chapter 2', page_index: 9, children: [] },
+        ],
+      },
+    ]);
+    expect(flat).toEqual([
+      { title: 'Chapter 1', page: 1, level: 2 },
+      { title: 'Chapter 2', page: 10, level: 2 },
+    ]);
+  });
+
+  it('renders continuous scroll track for 198-page live PDF and supports page jump', () => {
+    const onPageChange = vi.fn();
+    render(
+      <I18nProvider locale="zh-CN">
+        <ReaderWorkbench
+          doc={{
+            ...SAMPLE_DOCS[0],
+            title: 'Long Monograph',
+            page_count: 198,
+          }}
+          page={1}
+          totalDocs={1}
+          annotations={[]}
+          pin={null}
+          extraction={null}
+          theme="light"
+          autoCrop={false}
+          isLivePdf={true}
+          onPageChange={onPageChange}
+          onSwitchToVault={vi.fn()}
+          onOpenRadar={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onSaveToNotes={vi.fn()}
+          onUnpin={vi.fn()}
+          onTogglePin={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('pdf-scroll-track')).toBeInTheDocument();
+    expect(screen.getByTestId('pdf-page-1')).toBeInTheDocument();
+    expect(screen.getByTestId('pdf-page-2')).toBeInTheDocument();
+    expect(screen.getByTestId('pdf-page-3')).toBeInTheDocument();
+
+    const jumpInput = screen.getByTestId('page-jump-input');
+    fireEvent.change(jumpInput, { target: { value: '42' } });
+    fireEvent.keyDown(jumpInput, { key: 'Enter' });
+    expect(onPageChange).toHaveBeenCalledWith(42);
   });
 });

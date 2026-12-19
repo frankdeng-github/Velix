@@ -342,12 +342,41 @@ export async function saveSettings(settings: VelixSettings): Promise<void> {
   }
 }
 
+export interface RawOutlineItem {
+  title: string;
+  page_index: number | null;
+  children: RawOutlineItem[];
+}
+
+export interface FlatOutlineItem {
+  title: string;
+  page: number;
+  level: number;
+}
+
+export function flattenOutline(items: RawOutlineItem[], level = 1): FlatOutlineItem[] {
+  const out: FlatOutlineItem[] = [];
+  for (const item of items) {
+    if (typeof item.page_index === 'number' && item.page_index >= 0) {
+      out.push({
+        title: item.title,
+        page: item.page_index + 1,
+        level,
+      });
+    }
+    if (item.children && item.children.length > 0) {
+      out.push(...flattenOutline(item.children, level + 1));
+    }
+  }
+  return out;
+}
+
 export interface PdfDocInfo {
   doc_id: string;
   file_path: string;
   page_count: number;
   pages: { page_index: number; width_pt: number; height_pt: number }[];
-  outline: { title: string; page_index: number; level: number }[];
+  outline: RawOutlineItem[];
 }
 
 export async function getDocInfo(docHash: string): Promise<PdfDocInfo | null> {
