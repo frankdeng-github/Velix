@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
     tags:
       - "v*"
 
@@ -11,7 +12,7 @@ jobs:
   sync:
     runs-on: shell
     steps:
-      - name: Sync protected main/tags to upstream
+      - name: Sync protected main/master/tags to upstream
         run: |
           GITHUB_REPO="${{ vars.UPSTREAM_GITHUB_REPO }}"
           SYNC_TARGET_URL="${{ vars.SYNC_TARGET_URL }}"
@@ -27,9 +28,9 @@ jobs:
           git checkout --detach "${{ github.sha }}"
 
           if [ -n "$GITHUB_REPO" ]; then
-            TOKEN="${{ secrets.GITHUB_SYNC_TOKEN }}"
+            TOKEN="${{ secrets.UPSTREAM_GITHUB_TOKEN || secrets.JJ }}"
             if [ -z "$TOKEN" ]; then
-              echo "GITHUB_REPO is set ($GITHUB_REPO) but secrets.GITHUB_SYNC_TOKEN is missing." >&2
+              echo "UPSTREAM_GITHUB_REPO is set ($GITHUB_REPO) but secrets.UPSTREAM_GITHUB_TOKEN / secrets.JJ is missing." >&2
               exit 1
             fi
             TARGET="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPO}.git"
@@ -42,6 +43,6 @@ jobs:
           if [ "${{ github.ref_type }}" = "tag" ]; then
             git push "$TARGET" "HEAD:refs/tags/${{ github.ref_name }}"
           else
-            git push "$TARGET" "HEAD:refs/heads/main"
+            git push "$TARGET" "HEAD:refs/heads/${{ github.ref_name }}"
           fi
           echo "Synced ${{ github.ref_name }} (${{ github.sha }}) to upstream."
